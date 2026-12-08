@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chalklinev1.4';
+const CACHE_NAME = 'chalklinev2.0';
 const ASSETS = [
   './',
   './index.html',
