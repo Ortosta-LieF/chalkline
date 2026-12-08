@@ -6,6 +6,7 @@
 [![Version](https://img.shields.io/badge/Version-2.0-blueviolet?style=flat-square)](https://github.com/Ortosta-LieF/chalkline/releases)
 [![PWA](https://img.shields.io/badge/PWA-Ready-success?style=flat-square)](#)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-ff69b4?style=flat-square)](#)
+[![AI Assisted](https://img.shields.io/badge/AI_Assisted-Yes-blueviolet?style=flat-square)](#)
 
 > "几何不是静止的线条，它是万物运转的律动。"
 > "Geometry is not static lines, it's the rhythm of the universe."
@@ -80,3 +81,7 @@ No third-party libraries used, entirely handcrafted with native Web technologies
 <br>
 <i>由一位 48-36+72-(32*4) 岁的独立开发者创造。当然，我是会长大的。</i>
 </div>
+
+
+This project was developed with the assistance of Artificial Intelligence (AI).
+此项目使用了AI（人工智能）进行辅助创作。
