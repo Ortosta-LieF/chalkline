@@ -9085,16 +9085,29 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   const fSize = $('v2FontSize');
   const fFam = $('v2FontFam');
 
+  /* 原生 select 一按下，textarea 就失焦 → blur 里 commitText 会把格式条
+     整个收起，下拉还没展开就没了（"字号字体点不动"）。这里用一个很短的
+     豁免窗口：从格式条上的 pointerdown 起算，期间的失焦先不提交。 */
+  let fmtPressAt = -1e9;
+  const FMT_GRACE = 360;
+  const inFmt = el => !!(fmtBar && el && (el === fmtBar || fmtBar.contains(el)));
+
+  /* 编辑态原文压淡：重新编辑一段字时，画布上的旧字变淡，避免与编辑框重影 */
+  const DIM_ALPHA = 0.26;
   const _drawText = drawText;
   drawText = function (g, s)
   {
     const x = s.geom.x, y = s.geom.y, size = s.geom.size;
     const b = textBox(s);
+    const dim = !!(typeof editing !== 'undefined' && editing && editing.s === s && !editing.isNew);
+    const a0 = (typeof g.globalAlpha === 'number') ? g.globalAlpha : 1;
+    if (dim) g.globalAlpha = a0 * DIM_ALPHA;
     g.font = size + 'px ' + (s.type === 'mark' ? MARK_FONT : v2FontOf(s));
     g.textBaseline = 'top';
     g.textAlign = 'left';
     g.fillStyle = C(s.style.stroke);
     b.lines.forEach((ln, i) => { if (ln) g.fillText(ln, x, y + i * size * 1.28); });
+    if (dim) g.globalAlpha = a0;
   };
 
   textBox = function (s)
@@ -9117,6 +9130,9 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     const sizePx = s.geom.size * sc;
     const family = v2FontOf(s);
     te.style.font = sizePx + 'px ' + family;
+    /* 注意：font 简写会把 line-height 重置成 normal，必须紧跟一行显式钉回 1.28，
+       否则编辑框的行距和画布文字不一致，重编辑时新字会和老字错位。 */
+    te.style.lineHeight = '1.28';
     const lines = te.value.split('\n');
     ctx.save();
     ctx.font = sizePx + 'px ' + family;
@@ -9125,6 +9141,16 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     ctx.restore();
     te.style.width = Math.max(36, w + 14) + 'px';
     te.style.height = Math.max(sizePx * 1.45, lines.length * (sizePx * 1.28) + 7) + 'px';
+    /* 让编辑框里的字与画布上那行字严格同一位：去掉左右 padding，
+       再把 top 上提 line-height(1.28) 的半行距 0.14em，否则首行会压低约 6px，
+       编辑时"淡掉的旧字"与"编辑框新字"错开，看着像重影。 */
+    te.style.padding = '0';
+    try
+    {
+      const pos = tp(ap(s.m, s.geom.x, s.geom.y));
+      te.style.left = pos[0] + 'px';
+      te.style.top = (pos[1] - sizePx * 0.14) + 'px';
+    } catch (_) { }
     if (typeof txtSymBtn !== 'undefined' && txtSymBtn && txtSymBtn.classList.contains('show'))
     {
       try { placeTextSymBtn(); } catch (_) { }
@@ -9152,6 +9178,9 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   function syncFmt(s)
   {
     if (!s) return;
+    /* 上一段文字临时补进下拉的字号，先撤掉，避免选项越堆越多 */
+    if (fSize.__tmp && fSize.__tmp.parentNode) fSize.__tmp.parentNode.removeChild(fSize.__tmp);
+    fSize.__tmp = null;
     const size = Math.round(s.geom.size || 22);
     let found = false;
     for (const opt of fSize.options) if (+opt.value === size) { fSize.value = String(size); found = true; break; }
@@ -9160,6 +9189,7 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       const o = document.createElement('option');
       o.value = String(size); o.textContent = String(size);
       fSize.appendChild(o);
+      fSize.__tmp = o;
       fSize.value = String(size);
     }
     fFam.value = (s.geom && s.geom.font) || 'sans';
@@ -9180,13 +9210,42 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     const size = +fSize.value || 22;
     const fam = fFam.value || 'sans';
     list.forEach(s => { s.geom.size = size; s.geom.font = fam; });
-    if (editing) fitEditor();
+    if (editing)
+    {
+      fitEditor();
+      /* 用户已经做出选择：之后的点击回到正常"失焦即提交"节奏 */
+      fmtPressAt = -1e9;
+      const ed = editing;
+      setTimeout(() =>
+      {
+        if (!editing || editing !== ed) return;
+        const ae = document.activeElement;
+        if (ae === te) return;
+        if (ae && fmtBar && fmtBar.contains(ae)) return;  /* 还在下拉里拨号，别抢 */
+        try
+        {
+          te.focus();
+          const n = te.value.length;
+          te.setSelectionRange(n, n);
+        } catch (_) { }
+      }, 90);
+    }
     pushHistory();
     render();
     placeFmtBar();
   }
   if (fSize) fSize.addEventListener('change', applyFmt);
   if (fFam) fFam.addEventListener('change', applyFmt);
+  /* 下拉里按键不要漏到画布快捷键；Esc 与正文里一致，都是"放弃这次改字" */
+  if (fmtBar) fmtBar.addEventListener('keydown', e =>
+  {
+    e.stopPropagation();
+    if (e.key === 'Escape')
+    {
+      e.preventDefault();
+      try { cancelText(true); } catch (_) { }
+    }
+  });
 
   const _openTextEditor = openTextEditor;
   openTextEditor = function (s, isNew)
@@ -9194,17 +9253,41 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     _openTextEditor(s, isNew);
     try { showFmt(s); } catch (_) { }
   };
+
+  /* 兜底：编辑框已失焦（焦点停在格式条上）时点了别处，也要收口 */
+  function forceCommit()
+  {
+    if (!editing) return;
+    fmtPressAt = -1e9;
+    commitText();
+  }
+  document.addEventListener('pointerdown', e =>
+  {
+    const tg = e.target;
+    if (inFmt(tg)) { fmtPressAt = Date.now(); return; }
+    if (!editing) { fmtPressAt = -1e9; return; }
+    if (tg === te) return;
+    if (typeof txtSymBtn !== 'undefined' && txtSymBtn && (tg === txtSymBtn || txtSymBtn.contains(tg))) return;
+    if (typeof mathPanel !== 'undefined' && mathPanel && mathPanel.contains(tg)) return;
+    if (document.activeElement === te) return;   /* 交给 textarea 自己的 blur */
+    forceCommit();
+  }, true);
+
   const _commitText = commitText;
   commitText = function ()
   {
+    /* 刚在格式条上按过：这一次失焦是"我想改字号/字体"，别收编辑框 */
+    if (Date.now() - fmtPressAt < FMT_GRACE) return;
     _commitText();
     hideFmt();
+    fmtPressAt = -1e9;
   };
   const _cancelText = cancelText;
   cancelText = function (revert)
   {
     _cancelText(revert);
     hideFmt();
+    fmtPressAt = -1e9;
   };
   window.addEventListener('resize', placeFmtBar);
 
