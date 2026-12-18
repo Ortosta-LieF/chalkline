@@ -44,6 +44,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
   display:grid;place-items:center;cursor:pointer;transition:background .12s,color .12s,transform .12s;padding:0;position:relative}
 .tb svg{width:var(--btnsvg);height:var(--btnsvg);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tb:hover{background:var(--press)}
+.tb.menuopen:not(.on){background:var(--press)}
 .tb:active{transform:scale(.94)}
 .tb.on{background:var(--ink);color:var(--bg)}
 .tb:disabled{opacity:.28;cursor:default}
@@ -74,6 +75,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 .ti.on{background:var(--press);font-weight:600}
 .ti svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
 .ti .k{margin-left:auto;padding-left:16px;color:var(--muted);font-size:11.5px;font-weight:400}
+.tg{padding:6px 9px 3px;color:var(--muted);font-size:11px;letter-spacing:.04em;line-height:1.2;white-space:nowrap}
+.tg:not(:first-child){margin-top:4px}
 
 /* 属性条 */
 #props{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);
@@ -355,6 +358,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 <body data-page-node-id="c4wTWMAgEo3vL7BlnWBQJ0">
 <div data-page-node-id="LynCMfpdL3dQMUGslkPwO2" id="app">
   <div data-page-node-id="LXZMpkDktovc5xUMZzrcp7" id="bar">
+    <div id="auroraGhost" aria-hidden="true"></div>
     <div data-page-node-id="tjGYg7ioZKOi3oa9tRMOTd" id="tools"></div>
     <div data-page-node-id="0KfhZ6Hnv7VeTiTxoYQiLN" id="acts"></div>
   </div>
@@ -430,8 +434,18 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
         <svg data-page-node-id="LO5ZXHIrLx7kEjmQXFTVX4" viewBox="0 0 24 24"><path data-page-node-id="HWjfFrX5eFWCy7Qk4cYFLI" d="M4.8 7.2h14.4"/><path data-page-node-id="c903bZ7CwD4z6GKRHV5Xb9" d="M9.6 7.2V5.4h4.8v1.8"/><path data-page-node-id="bMh6zCSCo0eAVeja1arbN0" d="M6.9 7.2l.9 12h8.4l.9-12"/></svg>
       </button>
     </div>
+    <button id="inkDot" title="画笔 / 图形颜色：点击更改" aria-label="画笔 / 图形颜色">
+      <i id="inkDotFill"></i>
+    </button>
+    <input id="inkPicker" type="color" value="#141416" aria-label="选择画笔 / 图形颜色">
     <button data-page-node-id="x7QjCNCZZlxJXUyJvaE9nL" id="zoomChip" title="点按恢复 100%"><!--pnid:vnXGKFti6CiN8CdgoJE9SN-->100%</button>
     <div data-page-node-id="iGoxAqBMOdstTfmva4Gzrk" id="fabs">
+      <button class="fab" id="fabPrev" title="上一页画布" aria-label="上一页画布">
+        <svg viewBox="0 0 24 24"><path d="M14.6 5.6L8.2 12l6.4 6.4"/></svg>
+      </button>
+      <button class="fab" id="fabNext" title="下一页画布" aria-label="下一页画布">
+        <svg viewBox="0 0 24 24"><path d="M9.4 5.6L15.8 12l-6.4 6.4"/></svg>
+      </button>
       <button data-page-node-id="v2JyFcuU0vvqyb6kBtK3Xy" class="fab" id="fabBook" title="全部画布">
         <svg data-page-node-id="IEs4HmhraMISy7W9TExoxD" viewBox="0 0 24 24"><path data-page-node-id="7IXMkPysVSwuzH4n4ICkUe" d="M6.2 4.8h8.6a2.6 2.6 0 012.6 2.6v11.8H8.8a2.6 2.6 0 01-2.6-2.6z"/><path data-page-node-id="k7LECbKiUw0tpSvYMuiNS8" d="M8.8 19.2a2.6 2.6 0 010-5.2h8.6"/><path data-page-node-id="h9GuOoOoYBYNwvs1Il0ixC" d="M10.2 8.2h4.6"/></svg>
       </button>
@@ -824,16 +838,25 @@ function buildTools(){
   redoBtn=act('redo','重做 (Ctrl+Y)',redo);
   act('save','保存 / 导出 PNG、PDF (Ctrl+S)',function(){ openSaveMenu(this); });
   act('gear','设置',toggleSettings);
+  syncPageNav(); syncInkDot();
 }
 
-let menuFor=null, menuTimer=0, popAnchor=null, activeId='select', lineKind='solid';
+let menuFor=null, menuTimer=0, popAnchor=null, menuBtn=null, activeId='select', lineKind='solid';
 
+/* 统一的工具栏下拉：所有下拉（线型组 / 圆组 / 方组 / 离散点 / 角度判断）共用 #tdrop。
+   打开下拉时只弹出菜单，绝不改动当前工具的 .on 状态、图标与幽灵滑块位置 ——
+   当前工具的图标保持白色，选择菜单项后才由 setTool 切换。 */
 function openPop(rect, items, curId, onPick, key, anchorEl){
   clearTimeout(menuTimer);
+  if(menuBtn && menuBtn!==anchorEl) menuBtn.classList.remove('menuopen');
+  menuBtn=anchorEl||null;
+  if(menuBtn) menuBtn.classList.add('menuopen');
   menuFor=key; popAnchor=anchorEl||null;
   dropEl.innerHTML=items.map(it=>{
-    const on=curId===it.id;
-    return `<button class="ti${on?' on':''}" data-id="${it.id}"${it.desc?` title="${it.desc}"`:''}>${P(ICON[it.icon])}<span>${it.name}</span>${it.key?`<span class="k">${it.key}</span>`:''}</button>`;
+    if(it.section) return `<div class="tg">${esc(it.title)}</div>`;
+    const on=it.on!=null ? !!it.on : (curId!=null && curId===it.id);
+    const ic=(it.icon && ICON[it.icon]) ? P(ICON[it.icon]) : '';
+    return `<button class="ti${on?' on':''}" data-id="${esc(it.id)}"${it.desc?` title="${esc(it.desc)}"`:''}>${ic}<span>${esc(it.name)}</span>${it.key?`<span class="k">${esc(it.key)}</span>`:''}</button>`;
   }).join('');
   dropEl.querySelectorAll('.ti').forEach(el=>{
     el.addEventListener('click',()=>{ const id=el.dataset.id; closeMenu(); onPick(id); });
@@ -850,11 +873,62 @@ function openPop(rect, items, curId, onPick, key, anchorEl){
     dropEl.onpointerleave=()=>{ clearTimeout(menuTimer); menuTimer=setTimeout(closeMenu,300); };
   }
 }
-function openMenu(g,btn){
-  openPop(btn.getBoundingClientRect(), g.items, g.cur, id=>setTool(id), g.id, btn);
-  Object.entries(GROUPBTN).forEach(([k,v])=>v.btn.classList.toggle('on',k===g.id));
+/* 把“分组菜单”（可带小标题；项可带 icon/name/label/key/hint/on()/run()）转成 openPop 使用的列表 */
+function menuGroupsToList(groups, curId){
+  const list=[], map=new Map();
+  (groups||[]).forEach((g,gi)=>{
+    if(g && g.title) list.push({section:true, title:g.title});
+    ((g && g.items) || []).forEach((it,ii)=>{
+      const id=it.id!=null ? String(it.id) : ('m'+gi+'_'+ii);
+      const on=it.on!=null ? (typeof it.on==='function' ? !!it.on() : !!it.on) : (curId!=null && curId===id);
+      list.push({ id:id, icon:it.icon||null, name:it.name||it.label||'', key:it.key!=null?it.key:(it.hint||''), desc:it.desc||'', on:on });
+      map.set(id, it);
+    });
+  });
+  return { list:list, map:map };
 }
-function closeMenu(){ menuFor=null; popAnchor=null; dropEl.classList.remove('show'); syncToolUI(); }
+function openMenuGroups(anchor, groups, key, curId){
+  if(!anchor) return;
+  const mm=menuGroupsToList(groups, curId);
+  openPop(anchor.getBoundingClientRect(), mm.list, null, id=>{
+    const it=mm.map.get(id);
+    if(it && typeof it.run==='function'){ try{ it.run(); }catch(err){ toast((err&&err.message)||String(err)); } }
+    else if(it && it.id!=null) setTool(it.id);
+  }, key, anchor);
+}
+function openMenu(g,btn){
+  openMenuGroups(btn, [{ title:'', items:g.items }], g.id, g.cur);
+}
+function closeMenu(){
+  clearTimeout(menuTimer);
+  menuFor=null; popAnchor=null; dropEl.classList.remove('show');
+  if(menuBtn){ menuBtn.classList.remove('menuopen'); menuBtn=null; }
+  syncToolUI();
+}
+/* 与主工具栏分组按钮完全一致的交互接线：点击开/关，桌面端悬停 140ms 展开、移开 300ms 收起 */
+function wireDropdown(anchor, groups, key, curId){
+  if(!anchor) return;
+  anchor.addEventListener('click', e=>{
+    e.stopPropagation();
+    if(menuFor===key){ closeMenu(); return; }
+    openMenuGroups(anchor, groups, key, curId);
+  });
+  if(!COARSE){
+    anchor.addEventListener('pointerenter', ()=>{
+      clearTimeout(menuTimer);
+      menuTimer=setTimeout(()=>{ if(menuFor!==key) openMenuGroups(anchor, groups, key, curId); },140);
+    });
+    anchor.addEventListener('pointerleave', ()=>{
+      clearTimeout(menuTimer);
+      menuTimer=setTimeout(closeMenu,300);
+    });
+  }
+}
+window.__chalkWireDropdown=wireDropdown;
+window.__chalkMenuOpen=openMenuGroups;
+window.__chalkMenuClose=closeMenu;
+window.__chalkMenuIsOpen=key=>menuFor===key;
+window.__chalkMenuKey=()=>menuFor;
 document.addEventListener('pointerdown',e=>{
   if(!menuFor) return;
   if(dropEl.contains(e.target)) return;
@@ -872,6 +946,28 @@ function findItem(id){
   }
   return null;
 }
+/* 极光幽灵滑块：只改 DOM 的 transform / width / height，由 CSS transition 流动；
+   绝不进入 Canvas 逐帧绘制。定位相对 #bar。 */
+function syncAuroraGhost(){
+  const g=document.getElementById('auroraGhost');
+  const bar=document.getElementById('bar');
+  if(!g||!bar) return;
+  if(!document.documentElement.classList.contains('aur')){
+    g.style.opacity='0';
+    return;
+  }
+  const active=bar.querySelector('#tools .tb.on, #acts .tb.on, #acts .v2toggle.on');
+  if(!active){ g.style.opacity='0'; return; }
+  const br=bar.getBoundingClientRect(), r=active.getBoundingClientRect();
+  if(!r.width||!r.height){ g.style.opacity='0'; return; }
+  g.style.width=Math.round(r.width)+'px';
+  g.style.height=Math.round(r.height)+'px';
+  g.style.top=Math.round(r.top-br.top)+'px';
+  g.style.left='0px';
+  g.style.transform='translateX('+Math.round(r.left-br.left)+'px)';
+  try{ g.style.borderRadius=getComputedStyle(active).borderRadius; }catch(_){}
+  g.style.opacity='1';
+}
 function syncToolUI(){
   Object.entries(btnMap).forEach(([k,b])=>b.classList.toggle('on',k===tool));
   Object.entries(GROUPBTN).forEach(([gid,g])=>{
@@ -883,7 +979,39 @@ function syncToolUI(){
       g.btn.classList.remove('on');
     }
   });
+  syncAuroraGhost();
 }
+window.syncAuroraGhost=syncAuroraGhost;
+
+/* 画布上一页 / 下一页：当前画布库内的相邻页 */
+function syncPageNav(){
+  const pv=document.getElementById('fabPrev'), nx=document.getElementById('fabNext');
+  const on=curLib>=0 && pages.length>0;
+  if(pv) pv.disabled=!on || curPage<=0;
+  if(nx) nx.disabled=!on || curPage>=pages.length-1;
+}
+/* 颜色圆点：显示/设置当前画笔与所选图形的颜色；直径与缩放模块同高（26px） */
+function normHexColor(c){
+  const m=/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(c||'').trim());
+  if(!m) return null;
+  let h=m[1];
+  if(h.length===3) h=h.split('').map(x=>x+x).join('');
+  return '#'+h.toLowerCase();
+}
+function syncInkDot(){
+  const dot=document.getElementById('inkDot'), fill=document.getElementById('inkDotFill');
+  const picker=document.getElementById('inkPicker');
+  if(!dot||!fill) return;
+  let c=style.stroke||'#141416';
+  try{ const t=targets(); if(t.length && t[0]&&t[0].style&&t[0].style.stroke) c=t[0].style.stroke; }catch(_){}
+  fill.style.background=c;
+  const hex=normHexColor(c);
+  if(picker && hex) picker.value=hex;
+  dot.title='画笔 / 图形颜色：'+c+'（点击更改）';
+  dot.setAttribute('aria-label','画笔 / 图形颜色 '+c);
+  try{ if(typeof window.syncInkPop==='function') window.syncInkPop(); }catch(_){}
+}
+window.syncInkDot=syncInkDot;
 const eraseBarEl=document.getElementById('eraseBar');
 function syncEraseBar(){
   eraseBarEl.classList.toggle('show', eraserActive());
@@ -1039,6 +1167,7 @@ function toggleAux(){
 
 function refreshProps(){
   const t=targets();
+  try{ syncInkDot(); }catch(_){}
   const show=t.length>0;
   propsEl.classList.toggle('show', show);
   document.documentElement.style.setProperty('--ph', show ? (propsEl.offsetHeight+10)+'px' : '0px');
@@ -1081,7 +1210,10 @@ let eraserW=20, hoverS=null;
 const eraserActive=()=>tool==='oerase'||tool==='derase';
 
 let hist=[], hi=-1, laterTimer=0;
-const snap=()=>JSON.stringify(shapes);
+/* 运行时临时标志不进存档 / 不进历史，避免重进画布后图形“带着隐藏/标黄状态”复活 */
+const RUNTIME_KEY=/^__(psig|last|v2hidden|v2orphan|v2scan|dup|v2canvas|v2free)$/;
+const cleanJSON=v=>JSON.stringify(v,(k,val)=>RUNTIME_KEY.test(k)?undefined:val);
+const snap=()=>cleanJSON(shapes);
 function pushHistory(){
   if(laterTimer){ clearTimeout(laterTimer); laterTimer=0; }
   const s=snap();
@@ -1095,6 +1227,7 @@ function pushHistory(){
 function laterHistory(){ if(laterTimer) clearTimeout(laterTimer); laterTimer=setTimeout(()=>{laterTimer=0;pushHistory();},420); }
 function applyHist(str){
   shapes=JSON.parse(str);
+  hydrateShapes();
   const ids=new Set(shapes.map(s=>s.id));
   [...sel].forEach(i=>{if(!ids.has(i))sel.delete(i);});
   refreshProps(); render();
@@ -1268,7 +1401,8 @@ function lineGroupSegs(s){
 
 function textBox(s){
   const {x,y,size,text}=s.geom;
-  ctx.save(); ctx.font=size+'px '+(s.type==='mark'?MARK_FONT:FONT);
+  const fam=(s.type==='mark')?MARK_FONT:(typeof v2FontOf==='function'?v2FontOf(s):FONT);
+  ctx.save(); ctx.font=size+'px '+fam;
   const lines=String(text||' ').split('\n');
   let w=0;
   for(const ln of lines) w=Math.max(w, ctx.measureText(ln||' ').width);
@@ -1326,7 +1460,14 @@ function localBBox(s){
 }
 function cornersOf(s){
   const b=localBBox(s);
-  return [[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]].map(q=>ap(s.m,q[0],q[1]));
+  const cs=[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]].map(q=>ap(s.m,q[0],q[1]));
+  if(s.type==='mark'&&s.geom){
+    const a=ap(s.m,s.geom.ax,s.geom.ay);
+    let x0=Math.min(a[0],...cs.map(q=>q[0])), y0=Math.min(a[1],...cs.map(q=>q[1]));
+    let x1=Math.max(a[0],...cs.map(q=>q[0])), y1=Math.max(a[1],...cs.map(q=>q[1]));
+    return [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+  }
+  return cs;
 }
 function centerOf(s){
   const b=localBBox(s);
@@ -2368,12 +2509,49 @@ function ptS(e){
   const r=cv.getBoundingClientRect();
   return [e.clientX-r.left, e.clientY-r.top];
 }
+/* 多边形的具体边（世界坐标）：供角度 / 动点 / 点选 / DSL 统一识别“哪一条边” */
+function polyRawEdges(s){
+  const g=s&&s.geom;
+  if(!g||!Array.isArray(g.p)) return [];
+  const out=[], n=g.p.length;
+  for(let i=0;i<n;i++){
+    const a=ap(s.m,g.p[i][0],g.p[i][1]);
+    const q=g.p[(i+1)%n];
+    const b=ap(s.m,q[0],q[1]);
+    const nm=Array.isArray(s.dslV)?s.dslV:[];
+    const n0=nm[i]||'', n1=nm[(i+1)%n]||'';
+    out.push({index:i, i, a, b, p0:a, p1:b, names:[n0,n1], token:(n0&&n1)?(n0+n1):''});
+  }
+  return out;
+}
+function attachPolyMethods(s){
+  if(!s||(s.type!=='tri'&&s.type!=='quad')) return s;
+  if(typeof s.getEdges==='function') return s;
+  try{
+    Object.defineProperty(s,'getEdges',{
+      value:function(){
+        if(typeof window.__v2PolyEdges==='function'){ try{ return window.__v2PolyEdges(this); }catch(_){} }
+        return polyRawEdges(this);
+      },
+      enumerable:false, configurable:true, writable:true
+    });
+  }catch(_){ s.getEdges=function(){ return polyRawEdges(this); }; }
+  return s;
+}
+window.__chalkAttachPoly=attachPolyMethods;
+window.__chalkPolyRawEdges=polyRawEdges;
+function hydrateShapes(){
+  shapes.forEach(s=>{ if(s&&(s.type==='tri'||s.type==='quad')) attachPolyMethods(s); });
+  if(typeof window.__v2Hydrate==='function'){ try{ window.__v2Hydrate(); }catch(_){} }
+}
+
 function newShape(type,geom,extra){
   const s={id:'s'+(Date.now()%1e7)+(_uid++), type, geom, m:[1,0,0,1,0,0],
     style:{stroke:style.stroke, width:style.width, line:style.line,
       fill:(type==='line'||type==='curve'||type==='text'||type==='lines'||type==='mark'||type==='brush')?false:style.fill},
     showAux:true};
   if(extra) Object.assign(s,extra);
+  if(type==='tri'||type==='quad') attachPolyMethods(s);
   return s;
 }
 
@@ -2808,11 +2986,16 @@ let angleDrag=false;
 /* 取只含一条直线段的图形（直线 / 十字线组按单条处理） */
 function lineSegsOf(s){
   if(!s || s.type==='erase' || s.type==='mark') return [];
+  if(s.__edgeOf){
+    const es=typeof s.__edgeOf.getEdges==='function'?s.__edgeOf.getEdges():polyRawEdges(s.__edgeOf);
+    const e=es[s.__edgeIndex];
+    return e?[[e.a,e.b]]:[];
+  }
   if(s.type==='line') return [[ap(s.m,s.geom.a[0],s.geom.a[1]), ap(s.m,s.geom.b[0],s.geom.b[1])]];
   if(s.type==='lines') return lineGroupSegs(s).map(([a,b])=>[ap(s.m,a[0],a[1]), ap(s.m,b[0],b[1])]);
   return [];
 }
-function isStraight(s){ return s && (s.type==='line'||s.type==='lines'); }
+function isStraight(s){ return s && (s.type==='line'||s.type==='lines'||!!s.__edgeOf); }
 /* 两条线的交点（按无限延长线求交，便于夹角显示） */
 function lineIntersect(a,b){
   const d1=[a[1][0]-a[0][0], a[1][1]-a[0][1]];
@@ -2876,7 +3059,10 @@ function setAngleByRotate(shape, otherShape, targetDeg, whichEndB){
   const want=(cross<0?-1:1)*target*Math.PI/180;
   const delta=want-cur;
   const R=mul(mul(T(P[0],P[1]),Rot(delta)),T(-P[0],-P[1]));
-  shape.m=mul(R,shape.m);
+  /* 多边形的一条边：旋转整张多边形；同属一个多边形的两条边不能互相转 */
+  const ps=shape.__edgeOf||shape, os=otherShape&&otherShape.__edgeOf;
+  if(ps.__edgeOf&&os&&ps===os) return false;
+  ps.m=mul(R,ps.m);
   return true;
 }
 function anglePivot(){
@@ -2967,10 +3153,11 @@ function drawAngleUI(){
   const drawHL=(s,dashed,label)=>{
     if(!s) return;
     const segs=lineSegsOf(s);
+    const sw=(s.style&&s.style.width)||(s.__edgeOf&&s.__edgeOf.style&&s.__edgeOf.style.width)||2;
     ctx.save();
     ctx.setLineDash(dashed?[9,6]:[]);
     ctx.lineCap='round'; ctx.lineJoin='round';
-    ctx.lineWidth=Math.max(2.4, (s.style.width||2)+3.2);
+    ctx.lineWidth=Math.max(2.4, sw+3.2);
     ctx.strokeStyle=dashed? 'rgba(47,107,255,.5)' : 'rgba(47,107,255,.85)';
     for(const [a,b] of segs){
       const p=tp(a), q=tp(b);
@@ -3126,11 +3313,222 @@ document.getElementById('zoomChip').addEventListener('click',()=>{
   view.k=1; view.x=c[0]-w[0]; view.y=c[1]-w[1];
   syncZoom(); render();
 });
+/* 颜色圆点 → 自绘取色面板（显示在圆点正上方；两行：常用色+其余颜色 / 粗细+线型）
+   隐藏的原生 #inkPicker 仍保留并监听 input/change，供程序化取色使用；点圆点不再唤起原生弹窗 */
+(function(){
+  const dot=document.getElementById('inkDot'), picker=document.getElementById('inkPicker');
+  if(picker){
+    picker.addEventListener('input',e=>{ applyStyle('stroke', normHexColor(e.target.value)||e.target.value, true); });
+    picker.addEventListener('change',e=>{ applyStyle('stroke', normHexColor(e.target.value)||e.target.value, false); });
+  }
+  if(!dot) return;
+
+  const POP=document.createElement('div');
+  POP.id='inkPop'; POP.className='inkpop';
+  POP.setAttribute('role','dialog'); POP.setAttribute('aria-label','画笔颜色与线条');
+  const COLOR_TITLES=['墨黑','亮蓝','朱红','橙黄','翠绿','紫罗兰'];
+  let html='<div class="iprow ipcolors">';
+  COLORS.forEach((c,i)=>{
+    html+=`<button type="button" class="ipsw" data-c="${c}" style="--c:${c}" title="${COLOR_TITLES[i]||c}"><i></i></button>`;
+  });
+  html+='<button type="button" class="ipsw ipcustom" id="ipCustom" title="其余颜色：自定义取色"><i></i></button></div>';
+  html+='<div class="iprow iprow2">';
+  [[2,'细线 / 小字',6],[3.5,'中线 / 中字',9],[6,'粗线 / 大字',12]].forEach(a=>{
+    html+=`<button type="button" class="ipw" data-w="${a[0]}" title="${a[1]}"><i style="width:${a[2]}px;height:${a[2]}px"></i></button>`;
+  });
+  html+='<span class="ipvsep" aria-hidden="true"></span>';
+  [['wave','波浪线'],['dash','虚线'],['solid','实线']].forEach(a=>{
+    html+=`<button type="button" class="ipl" data-l="${a[0]}" title="${a[1]}">${P(LINETYPE_ICON[a[0]])}</button>`;
+  });
+  html+='</div>';
+  html+='<div class="ipmore" id="ipMore"><div class="ipmore-main"><canvas id="ipSV" width="176" height="84"></canvas>'+
+    '<div class="ipmore-side"><b id="ipPrev" class="ipprev"></b><input id="ipHex" class="iphex" type="text" value="#141416" maxlength="7" spellcheck="false" aria-label="十六进制颜色"></div></div>'+
+    '<input id="ipHue" class="iphue" type="range" min="0" max="360" step="1" value="0" aria-label="色相"></div>';
+  POP.innerHTML=html;
+  document.body.appendChild(POP);
+
+  const more=POP.querySelector('#ipMore'), sv=POP.querySelector('#ipSV'), hueEl=POP.querySelector('#ipHue'),
+        hexEl=POP.querySelector('#ipHex'), prevEl=POP.querySelector('#ipPrev'), customBtn=POP.querySelector('#ipCustom');
+  let hsv={h:210,s:0,v:0.1}, svDrag=false;
+
+  function parseHex(hex){ const m=/^#([0-9a-f]{6})$/i.exec(String(hex||'').trim()); return m?m[1].toLowerCase():null; }
+  function hexToHsv(hex){
+    const h6=parseHex(hex); if(!h6) return null;
+    const n=parseInt(h6,16), r=((n>>16)&255)/255, g=((n>>8)&255)/255, b=(n&255)/255;
+    const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn;
+    let h=0;
+    if(d>0){ if(mx===r) h=((g-b)/d)%6; else if(mx===g) h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if(h<0) h+=360; }
+    return {h:h, s:mx>0?d/mx:0, v:mx};
+  }
+  function hsvToHex(h,s,v){
+    h=((h%360)+360)%360;
+    const f=n=>{ const k=(n+h/60)%6; return v-v*s*Math.max(0,Math.min(k,4-k,1)); };
+    const to=x=>('0'+Math.round(Math.max(0,Math.min(1,x))*255).toString(16)).slice(-2);
+    return '#'+to(f(5))+to(f(3))+to(f(1));
+  }
+  function drawSV(){
+    if(!sv) return;
+    const g=sv.getContext('2d'), W=sv.width, H=sv.height;
+    g.fillStyle=hsvToHex(hsv.h,1,1); g.fillRect(0,0,W,H);
+    let gr=g.createLinearGradient(0,0,W,0); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=gr; g.fillRect(0,0,W,H);
+    gr=g.createLinearGradient(0,0,0,H); gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(1,'rgba(0,0,0,1)');
+    g.fillStyle=gr; g.fillRect(0,0,W,H);
+    const x=hsv.s*W, y=(1-hsv.v)*H;
+    g.beginPath(); g.arc(x,y,5.5,0,6.2832); g.strokeStyle='#fff'; g.lineWidth=2.4; g.stroke();
+    g.beginPath(); g.arc(x,y,7,0,6.2832); g.strokeStyle='rgba(0,0,0,.45)'; g.lineWidth=1; g.stroke();
+    const hex=hsvToHex(hsv.h,hsv.s,hsv.v);
+    if(prevEl) prevEl.style.background=hex;
+    if(hexEl && document.activeElement!==hexEl) hexEl.value=hex;
+  }
+  function setMore(open){
+    more.classList.toggle('open', !!open);
+    if(open){
+      const cur=normHexColor((targets().length && targets()[0].style.stroke)||style.stroke||'#141416');
+      const q=cur?hexToHsv(cur):null;
+      if(q) hsv=q;
+      if(hueEl) hueEl.value=Math.round(hsv.h);
+      drawSV();
+    }
+    if(POP.classList.contains('show')) placeInkPop();
+  }
+  function syncInkPop(){
+    const t=targets(), s=t[0]||null;
+    const c=normHexColor((s&&s.style.stroke)||style.stroke||'#141416')||'#141416';
+    POP.querySelectorAll('.ipsw[data-c]').forEach(b=>b.classList.toggle('on', (b.dataset.c||'').toLowerCase()===c));
+    if(customBtn) customBtn.classList.toggle('on', !COLORS.some(x=>x.toLowerCase()===c));
+    const isText=!!(s && s.type==='text');
+    let w=s?s.style.width:style.width;
+    if(isText){ const sz=Math.round(s.geom.size); const fw=[2,3.5,6].find(k=>FONTMAP[k]===sz); w=(fw==null?-1:fw); }
+    POP.querySelectorAll('.ipw').forEach(b=>b.classList.toggle('on', +b.dataset.w===+w));
+    const lt=(s&&s.style.line)||style.line||'solid';
+    POP.querySelectorAll('.ipl').forEach(b=>b.classList.toggle('on', b.dataset.l===lt));
+  }
+  window.syncInkPop=syncInkPop;
+  function placeInkPop(){
+    POP.classList.add('show');
+    const r=dot.getBoundingClientRect();
+    const pw=POP.offsetWidth, ph=POP.offsetHeight;
+    /* 优先在圆点正上方水平居中；靠屏幕边缘放不下时，改为与圆点右/左边缘对齐，保证仍贴着圆点 */
+    let left=Math.round(r.left+r.width/2-pw/2);
+    if(left+pw>window.innerWidth-8) left=Math.round(r.right-pw);
+    if(left<8) left=Math.round(r.left);
+    left=Math.max(8,Math.min(left,window.innerWidth-pw-8));
+    let top=Math.round(r.top-ph-10);
+    if(top<8) top=Math.round(r.bottom+10);
+    POP.style.left=left+'px'; POP.style.top=top+'px';
+  }
+  function openInkPop(){ try{ syncInkDot(); }catch(_){} placeInkPop(); }
+  function closeInkPop(){ POP.classList.remove('show'); svDrag=false; }
+  window.toggleInkPop=function(){ POP.classList.contains('show')?closeInkPop():openInkPop(); };
+
+  dot.addEventListener('click', e=>{
+    e.stopPropagation();
+    if(POP.classList.contains('show')) closeInkPop(); else openInkPop();
+  });
+  POP.addEventListener('click', e=>{
+    const tgt=e.target;
+    const sw=tgt.closest ? tgt.closest('.ipsw[data-c]') : null;
+    if(sw){ applyStyle('stroke', sw.dataset.c, false); syncInkPop(); return; }
+    const cust=tgt.closest ? tgt.closest('#ipCustom') : null;
+    if(cust){ setMore(!more.classList.contains('open')); return; }
+    const wb=tgt.closest ? tgt.closest('.ipw') : null;
+    if(wb){
+      const w=+wb.dataset.w, ts=targets();
+      if(ts.length && ts[0].type==='text'){ applyFontSize(FONTMAP[w]); }
+      else applyStyle('width', w, false);
+      syncInkPop(); return;
+    }
+    const lb=tgt.closest ? tgt.closest('.ipl') : null;
+    if(lb){ setLineKind(lb.dataset.l, true); syncInkPop(); return; }
+  });
+  function pickSV(e){
+    const r=sv.getBoundingClientRect();
+    const x=Math.max(0,Math.min(1,(e.clientX-r.left)/Math.max(1,r.width)));
+    const y=Math.max(0,Math.min(1,(e.clientY-r.top)/Math.max(1,r.height)));
+    hsv.s=x; hsv.v=1-y;
+    drawSV();
+    applyStyle('stroke', hsvToHex(hsv.h,hsv.s,hsv.v), true);
+  }
+  if(sv){
+    sv.addEventListener('pointerdown', e=>{ e.preventDefault(); svDrag=true; try{ sv.setPointerCapture(e.pointerId); }catch(_){} pickSV(e); });
+    sv.addEventListener('pointermove', e=>{ if(svDrag) pickSV(e); });
+    const end=()=>{ if(!svDrag) return; svDrag=false; applyStyle('stroke', hsvToHex(hsv.h,hsv.s,hsv.v), false); };
+    sv.addEventListener('pointerup', end);
+    sv.addEventListener('pointercancel', end);
+  }
+  if(hueEl){
+    hueEl.addEventListener('input', e=>{ hsv.h=+e.target.value; drawSV(); applyStyle('stroke', hsvToHex(hsv.h,hsv.s,hsv.v), true); });
+    hueEl.addEventListener('change', ()=>{ applyStyle('stroke', hsvToHex(hsv.h,hsv.s,hsv.v), false); });
+  }
+  if(hexEl){
+    hexEl.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); hexEl.blur(); } });
+    hexEl.addEventListener('change', ()=>{
+      const q=hexToHsv(hexEl.value);
+      if(!q){ hexEl.value=hsvToHex(hsv.h,hsv.s,hsv.v); return; }
+      hsv=q; if(hueEl) hueEl.value=Math.round(hsv.h);
+      drawSV(); applyStyle('stroke', hsvToHex(hsv.h,hsv.s,hsv.v), false);
+    });
+  }
+  document.addEventListener('pointerdown', e=>{
+    if(!POP.classList.contains('show')) return;
+    if(POP.contains(e.target) || dot.contains(e.target)) return;
+    closeInkPop();
+  }, true);
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && POP.classList.contains('show')) closeInkPop(); });
+  window.addEventListener('resize', ()=>{ if(POP.classList.contains('show')) placeInkPop(); });
+
+  const pv=document.getElementById('fabPrev'), nx=document.getElementById('fabNext');
+  if(pv) pv.addEventListener('click',()=>{ if(curLib>=0 && curPage>0) switchPage(curPage-1); else toast('已经是第一页'); });
+  if(nx) nx.addEventListener('click',()=>{ if(curLib>=0 && curPage<pages.length-1) switchPage(curPage+1); else toast('已经是最后一页'); });
+})();
+window.addEventListener('resize',()=>{ syncAuroraGhost(); syncPageNav(); });
 /* ---------- 指针交互 ---------- */
+/* 取多边形上离 p 最近的一条具体边（世界坐标 tol） */
+function polyEdgeNear(p, tol){
+  tol = tol || (12/view.k);
+  let best=null, bd=tol;
+  for(let i=shapes.length-1;i>=0;i--){
+    const s=shapes[i];
+    if(!s||(s.type!=='tri'&&s.type!=='quad')) continue;
+    const es=typeof s.getEdges==='function'?s.getEdges():polyRawEdges(s);
+    for(const e of es){
+      const d=distSeg(p,e.a,e.b);
+      if(d<bd){ bd=d; best={s:s, edge:e.index, i:e.index, a:e.a, b:e.b}; }
+    }
+  }
+  return best;
+}
+function edgeRef(s,i){
+  const key=s.id+'#'+i;
+  const es=typeof s.getEdges==='function'?s.getEdges():polyRawEdges(s);
+  const e=es[i]||es[0];
+  return {__edgeOf:s, __edgeIndex:i, id:key, type:'line', geom:{a:[0,0],b:[1,0]}, m:[1,0,0,1,0,0], style:s.style||style, showAux:false};
+}
+function sameAngleTarget(a,b){
+  if(!a||!b) return false;
+  if(a===b) return true;
+  if(a.__edgeOf&&b.__edgeOf) return a.__edgeOf===b.__edgeOf&&a.__edgeIndex===b.__edgeIndex;
+  return false;
+}
+/* 触摸防误触：只允许首指 / 触控笔；已有触摸点时，新加入的触摸点全部拦截。
+   第二个手指不会再触发捏合缩放，也不会误画。 */
+function blockExtraTouch(e){
+  if(!e || e.pointerType!=='touch') return false;
+  const activeTouch=[...ptrs.values()].some(v=>v&&v.touch);
+  if(!e.isPrimary || activeTouch){
+    if(e.cancelable) e.preventDefault();
+    try{ e.stopPropagation(); }catch(_){}
+    return true;
+  }
+  return false;
+}
 cv.addEventListener('pointerdown',e=>{
   if(e.button!==undefined && e.button>0) return;
-  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, mouse:e.pointerType==='mouse'});
-  if(ptrs.size===2 && ![...ptrs.values()].some(v=>v.mouse)){ startPinch(); return; }
+  if(blockExtraTouch(e)) return;
+  if(ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, mouse:e.pointerType==='mouse', touch:e.pointerType==='touch'});
+  if(ptrs.size===2 && ![...ptrs.values()].some(v=>v.mouse||v.touch)){ startPinch(); return; }
   if(ptrs.size>2) return;
   if(pid!==null) return;
   if(editing) commitText();
@@ -3163,13 +3561,22 @@ cv.addEventListener('pointerdown',e=>{
   // 画笔：任何位置直接落笔
   if(BRUSHES[tool]){ startDraw(p,e); return; }
 
-  // 角度调整：依次点两条直线，拖拽第二条线或用卡片输入角度
+  // 角度调整：依次点两条直线 / 多边形具体边，拖拽第二条线或用卡片输入角度
   if(tool==='angle'){
-    const hit=pickShape(p);
+    let hit=pickShape(p);
+    let eh=null;
+    if(hit && (hit.type==='tri'||hit.type==='quad')){
+      /* 多边形不整体参与角度工具，只识别点中的那一条边 */
+      eh=polyEdgeNear(p, 14/view.k);
+      hit=eh?edgeRef(eh.s,eh.edge):null;
+    } else if(!(hit && isStraight(hit))){
+      eh=polyEdgeNear(p, 14/view.k);
+      if(eh) hit=edgeRef(eh.s,eh.edge);
+    }
     if(hit && isStraight(hit)){
       pid=null;
-      if(!anglePair || anglePair.a===hit || anglePair.b===hit){
-        anglePair = anglePair? (anglePair.a===hit? null : {a:anglePair.a,b:hit}) : {a:hit,b:null};
+      if(!anglePair || sameAngleTarget(anglePair.a,hit) || sameAngleTarget(anglePair.b,hit)){
+        anglePair = anglePair? (sameAngleTarget(anglePair.a,hit)? null : {a:anglePair.a,b:hit}) : {a:hit,b:null};
       } else {
         anglePair={a:anglePair.a,b:hit};
       }
@@ -3186,8 +3593,9 @@ cv.addEventListener('pointerdown',e=>{
     if(anglePair && anglePair.b){
       const P=anglePivot();
       if(P){
+        const bTarget=anglePair.b.__edgeOf||anglePair.b;
         mode='anglerot'; act={P, a0:Math.atan2(p[1]-P[1],p[0]-P[0]),
-          m0:anglePair.b.m.slice()};
+          target:bTarget, m0:bTarget.m.slice()};
         angleDrag=true;
         return;
       }
@@ -3379,11 +3787,12 @@ window.addEventListener('pointermove',e=>{
   }
   if(mode==='draw'){ updateDraw(p,e); return; }
   if(mode==='anglerot'){
-    const {P,a0,m0}=act;
+    const {P,a0,m0,target}=act;
     let d=Math.atan2(p[1]-P[1],p[0]-P[0])-a0;
     if(e.shiftKey) d=Math.round(d/(Math.PI/12))*(Math.PI/12);
     const Rc=mul(mul(T(P[0],P[1]),Rot(d)),T(-P[0],-P[1]));
-    anglePair.b.m=mul(Rc,m0);
+    const tg=target||anglePair.b;
+    if(tg && tg.m) tg.m=mul(Rc,m0);
     syncAngleInput(); placeAngleCard();
     render(); return;
   }
@@ -3401,13 +3810,16 @@ window.addEventListener('pointermove',e=>{
     const dx0=startL[0]-anchor[0], dy0=startL[1]-anchor[1];
     let sx = Math.abs(dx0)>0.5 ? (l[0]-anchor[0])/dx0 : 1;
     let sy = Math.abs(dy0)>0.5 ? (l[1]-anchor[1])/dy0 : 1;
-    // 圆 / 椭圆：缩放时保持原本的长短轴比例（只变大小不变形状）
-    if(e.shiftKey || s.type==='circle' || s.type==='ellipse'){
+    /* 文字单独缩放：两个轴独立、按指针位移 1:1 变化，不锁比例也不反向；
+       圆形 / 椭圆 / 按住 Shift 时才等比例缩放。 */
+    const lock = (s.type!=='text' && (e.shiftKey || s.type==='circle' || s.type==='ellipse')) ||
+                 (s.type==='text' && e.shiftKey);
+    if(lock){
       const k=Math.max(Math.abs(sx),Math.abs(sy));
-      sx=Math.sign(sx||1)*k; sy=Math.sign(sy||1)*k;
+      sx=(sx<0?-1:1)*k; sy=(sy<0?-1:1)*k;
     }
-    if(Math.abs(sx)<0.04) sx=0.04*Math.sign(sx||1);
-    if(Math.abs(sy)<0.04) sy=0.04*Math.sign(sy||1);
+    if(Math.abs(sx)<0.04) sx=(sx<0?-1:1)*0.04;
+    if(Math.abs(sy)<0.04) sy=(sy<0?-1:1)*0.04;
     const S=mul(T(anchor[0],anchor[1]),mul(Sm(sx,sy),T(-anchor[0],-anchor[1])));
     s.m=mul(m0,S);
     render(); return;
@@ -3490,7 +3902,17 @@ function endPointer(e){
       const y0=Math.min(r.a[1],r.b[1]), y1=Math.max(r.a[1],r.b[1]);
       if(x1-x0>4&&y1-y0>4){
         shapes.forEach(s=>{
-          if(s.type==='mark'||s.type==='erase') return;
+          if(s.type==='erase') return;
+          if(s.type==='mark'){
+            /* 标点：锚点落入框内，或标签文字盒与选框相交，都算被框住 */
+            const a=ap(s.m,s.geom.ax,s.geom.ay);
+            const anc=a[0]>=x0&&a[0]<=x1&&a[1]>=y0&&a[1]<=y1;
+            const c=cornersOf(s);
+            const bx0=Math.min(...c.map(p=>p[0])), bx1=Math.max(...c.map(p=>p[0]));
+            const by0=Math.min(...c.map(p=>p[1])), by1=Math.max(...c.map(p=>p[1]));
+            if(anc || (bx1>=x0&&bx0<=x1&&by1>=y0&&by0<=y1)) sel.add(s.id);
+            return;
+          }
           const c=cornersOf(s);
           const bx0=Math.min(...c.map(p=>p[0])), bx1=Math.max(...c.map(p=>p[0]));
           const by0=Math.min(...c.map(p=>p[1])), by1=Math.max(...c.map(p=>p[1]));
@@ -3518,7 +3940,10 @@ window.addEventListener('pointercancel',endPointer);
 function delSel(){
   if(!sel.size) return;
   shapes=shapes.filter(s=>!sel.has(s.id));
-  sel.clear(); pushHistory(); refreshProps(); render();
+  sel.clear();
+  /* 删除父图形后立即重算 DAG：依附它的交点 / 动点 / 标点马上标黄或隐藏 */
+  hydrateShapes();
+  pushHistory(); refreshProps(); render();
 }
 function copySel(){
   const t=shapes.filter(s=>sel.has(s.id));
@@ -3620,7 +4045,7 @@ function saveAll(){
   const onlyFile=!!pre.onlyFile && !!fileBoundState() ;
   if(!onlyFile){
     try{
-      localStorage.setItem(LIBS_KEY, JSON.stringify({libs, cur:curLib}));
+      localStorage.setItem(LIBS_KEY, cleanJSON({libs, cur:curLib}));
     }catch(err){
       if(!saveWarned){
         saveWarned=true;
@@ -3650,8 +4075,9 @@ function enterPage(i){
   else if(pg.bounded) fitPage(pg);
   else view={x:0,y:0,k:1};
   clampView();
+  hydrateShapes();
   hist=[snap()]; hi=0;
-  updHistUI(); refreshProps(); syncZoom(); render();
+  updHistUI(); refreshProps(); syncZoom(); syncPageNav(); syncInkDot(); render();
 }
 function switchPage(i){
   if(i<0||i>=pages.length) return;
@@ -3850,7 +4276,7 @@ function goHome(){
   pages=[]; curPage=0; shapes=[];
   sel.clear(); current=null; mode=null; act=null; pid=null; marquee=null;
   hist=[]; hi=-1; updHistUI();
-  refreshProps(); syncZoom();
+  refreshProps(); syncZoom(); syncPageNav(); syncInkDot();
   buildHome(); showHome(); render();
 }
 function createLib(name, bounded){
@@ -3962,7 +4388,7 @@ function makeLibFileText(lib){
   fileHold=true;
   try{ saveAll(); } finally{ fileHold=false; }
   const list=(lib?[lib]:libs.slice()).filter(Boolean);
-  const clean=JSON.parse(JSON.stringify(list)).map(l=>({
+  const clean=JSON.parse(cleanJSON(list)).map(l=>({
     id:l.id, name:l.name, cur:l.cur|0,
     created:l.created||Date.now(), updated:l.updated||Date.now(),
     pages:l.pages||[]
@@ -5311,6 +5737,181 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   </label>
 </div>
 
+<style id="v21-css">
+/* ===== V2.1 终极重构：幽灵滑块 / 颜色按钮 / 工具对比度 / 交互防误触 ===== */
+:root
+{
+  --aurora1: #2a55d4;
+  --aurora2: #0b7f5a;
+  --aurora3: #7a35d0;
+  --aurora-grad: linear-gradient(135deg, #2a55d4 0%, #0b7f5a 48%, #7a35d0 100%);
+}
+#bar { isolation: isolate; }
+#auroraGhost
+{
+  position: absolute; left: 0; top: 0; width: 38px; height: 38px; border-radius: 10px;
+  z-index: 0; pointer-events: none; opacity: 0; transform: translateX(0);
+  background: linear-gradient(115deg, #2a55d4 0%, #0b7f5a 48%, #7a35d0 100%);
+  background-size: 220% 220%;
+  box-shadow: 0 5px 16px rgba(42, 85, 212, .28), inset 0 1px 1px rgba(255, 255, 255, .38), inset 0 -1px 1px rgba(0, 0, 0, .14);
+  transition: transform .44s cubic-bezier(.22, 1, .36, 1), width .3s cubic-bezier(.22, 1, .36, 1),
+    height .3s cubic-bezier(.22, 1, .36, 1), top .3s cubic-bezier(.22, 1, .36, 1),
+    opacity .22s ease, border-radius .3s ease;
+  animation: ghostFlow 7s ease-in-out infinite;
+  will-change: transform;
+}
+#auroraGhost::after
+{
+  content: ''; position: absolute; inset: 2px; border-radius: 8px;
+  background: radial-gradient(70% 120% at 18% 12%, rgba(255, 255, 255, .36), transparent 62%),
+    radial-gradient(60% 100% at 86% 90%, rgba(255, 255, 255, .16), transparent 60%);
+  mix-blend-mode: soft-light;
+}
+@keyframes ghostFlow
+{
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+#bar .tb { position: relative; z-index: 2; }
+html.aur #bar .tb.on, html.aur #bar .tb.on:hover
+{
+  background: transparent !important; color: #fff !important; border-color: transparent !important;
+  box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  overflow: visible;
+}
+html.aur #bar .tb.on::before { display: none !important; content: none !important; }
+html.aur #bar .tb.on svg { stroke: #fff !important; color: #fff !important; }
+html.aur #bar .tb.on .v2tg { color: #fff !important; }
+html.aur #bar .tb.on .caret::before { border-color: #fff !important; opacity: .92; }
+html:not(.aur) #auroraGhost { display: none; }
+
+/* 极光底上的文字 / 图标强制高对比 */
+html.aur .ti.on, html.aur .ti.on svg, html.aur .chip.on, html.aur .wb.on,
+html.aur .pb.on, html.aur .mtab.on, html.aur .fab.primary { color: #fff; }
+html.aur .pb.on svg, html.aur .mtab.on svg { stroke: #fff; }
+html.aur #mathPanel .mtab.on { background: var(--aurora-grad); color: #fff; font-weight: 600; }
+html.aur #v2ModeBtn.on
+{
+  background: var(--aurora-grad); color: #fff;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .35), 0 3px 10px rgba(42, 85, 212, .28);
+}
+html.aur .sw.on i
+{
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4), 0 0 0 2px var(--panel-bg), 0 0 0 3.4px rgba(42, 85, 212, .82);
+}
+html.aur .gcard.on
+{
+  box-shadow: 0 0 0 2.5px #2a55d4, 0 0 0 4px rgba(122, 53, 208, .3), 0 8px 22px rgba(42, 85, 212, .2);
+}
+html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
+
+/* 新按钮：颜色圆点 + 画布翻页 */
+#zoomChip { min-width: 46px; text-align: center; }
+#inkDot
+{
+  position: absolute; right: calc(14px + 46px + 8px);
+  bottom: calc(16px + env(safe-area-inset-bottom) + var(--ph, 0px) + 58px);
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; z-index: 24;
+  background: var(--panel-bg);
+  box-shadow: 0 0 0 1px var(--line), 0 4px 14px rgba(0, 0, 0, .10);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: bottom .18s, transform .12s;
+  display: block;
+}
+#inkDot:active { transform: scale(.9); }
+#inkDot i
+{
+  position: absolute; inset: 3px; border-radius: 50%; display: block;
+  background: var(--ink, #141416);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), inset 0 0 0 2px rgba(0, 0, 0, .08);
+  transition: background .16s;
+}
+#inkPicker { position: fixed; left: -60px; bottom: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+/* 颜色 / 粗细 / 线型 弹出面板：显示在颜色圆点正上方，第一行常用色+其余颜色，第二行粗细+线型 */
+#inkPop
+{
+  position: fixed; z-index: 160; display: none; padding: 6px 9px 7px; border-radius: 18px;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 34px rgba(0, 0, 0, .18);
+  max-width: calc(100vw - 12px);
+}
+#inkPop.show { display: block; }
+.iprow { display: flex; align-items: center; gap: 5px; }
+.iprow + .iprow { margin-top: 5px; }
+.ipsw
+{
+  position: relative; width: 28px; height: 28px; flex: 0 0 auto; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; cursor: pointer;
+}
+.ipsw i
+{
+  position: absolute; inset: 2px; border-radius: 50%; display: block; background: var(--c, #141416);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14); transition: transform .12s;
+}
+.ipsw:hover i { transform: scale(1.08); }
+.ipsw.on i { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08), 0 0 0 2px var(--panel-bg), 0 0 0 3.6px var(--ink); }
+.ipsw.ipcustom i
+{
+  background: conic-gradient(from 210deg, #2a55d4, #0b7f5a, #7a35d0, #e5484d, #f5a623, #17a673, #2a55d4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 0 0 2px rgba(0, 0, 0, .08);
+}
+.ipsw.ipcustom.on i { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 3.6px #2f6bff; }
+.ipvsep { width: 1px; height: 20px; margin: 0 3px; background: var(--line); flex: 0 0 auto; }
+.ipw, .ipl
+{
+  width: 30px; height: 28px; flex: 0 0 auto; padding: 0; border: 0; border-radius: 9px;
+  background: transparent; color: var(--ink); cursor: pointer; display: grid; place-items: center;
+}
+.ipw:hover, .ipl:hover { background: var(--press); }
+.ipw i { display: block; border-radius: 50%; background: currentColor; }
+.ipw.on, .ipl.on { background: var(--press); box-shadow: inset 0 0 0 1.6px var(--hl, #2f6bff); }
+.ipl svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ipmore { display: none; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); }
+.ipmore.open { display: block; }
+.ipmore-main { display: flex; gap: 8px; align-items: stretch; }
+#ipSV { width: 176px; height: 84px; border-radius: 10px; display: block; cursor: crosshair; touch-action: none; flex: 0 0 auto; }
+.ipmore-side { display: flex; flex-direction: column; gap: 7px; align-items: center; justify-content: center; }
+.ipprev { display: block; width: 28px; height: 28px; border-radius: 50%; background: #141416; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15), 0 0 0 1px var(--line); }
+.iphex
+{
+  width: 72px; height: 26px; padding: 0 4px; border-radius: 8px; border: 1px solid var(--line);
+  background: transparent; color: var(--ink); font: inherit; font-size: 12px; text-align: center; outline: none;
+}
+.iphex:focus { border-color: var(--hl, #2f6bff); }
+.iphue
+{
+  display: block; width: 100%; height: 14px; margin: 8px 0 0; border-radius: 7px; outline: none;
+  -webkit-appearance: none; appearance: none; touch-action: none;
+  background: linear-gradient(90deg, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+}
+.iphue::-webkit-slider-thumb
+{
+  -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer;
+}
+.iphue::-moz-range-thumb
+{
+  width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); cursor: pointer;
+}
+.fab:disabled { opacity: .32; cursor: default; pointer-events: none; }
+.fab svg { stroke-width: 1.9; }
+
+/* 移动端 / 触控：菜单和按钮响应更快，避免被画布手势干扰 */
+.tb, .fab, .v2drow, .ti, .v2mini, .v2run, .v2fnwrap button, .sw, .chip
+{
+  touch-action: manipulation; -webkit-touch-callout: none;
+}
+.v2drow { min-height: 36px; }
+#v2Drop { z-index: 140; }
+.v2fnlist { z-index: 138; }
+@media (max-width: 560px)
+{
+  #inkDot { right: calc(12px + 46px + 6px); }
+  #zoomChip { right: 12px; }
+}
+</style>
 <script id="v2-core">
 /* ============================================================
    ChalkLine V2.1 · 几何 DSL 核心引擎 + 四输入框 / 代码终端 / 字典
@@ -5962,21 +6563,53 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
      --------------------------------------------------------- */
   function splitStatements(src)
   {
+    /* 严格分词：每条指令必须以 ; 结尾。顶层换行只允许出现在分号之后；
+       括号内可以换行（例如 sprParent 嵌套参数），但不允许缺少分号。 */
+    const text = String(src == null ? '' : src);
     const out = [];
-    let depth = 0, cur = '';
-    for (const ch of String(src))
+    let depth = 0, cur = '', line = 1, startLine = 1;
+    const miss = (textNow, ln) =>
     {
+      const e = new SyntaxError('语法错误：第 ' + (out.length + 1) + ' 句缺少分号 ";"（第 ' + ln + ' 行：' +
+        textNow.replace(/\s+/g, ' ').slice(0, 80) + '）');
+      e.line = ln;
+      return e;
+    };
+    for (let i = 0; i < text.length; i++)
+    {
+      const ch = text[i];
       if (ch === '(') depth++;
-      else if (ch === ')') depth = Math.max(0, depth - 1);
-      if ((ch === ';' || ch === '\n') && depth === 0)
+      else if (ch === ')')
       {
-        if (cur.trim()) out.push(cur.trim());
+        if (depth === 0) throw new SyntaxError('语法错误：多余的右括号 ")"（第 ' + line + ' 行）');
+        depth--;
+      }
+      if (ch === ';' && depth === 0)
+      {
+        cur += ch;
+        const st = cur.trim();
+        if (st && st !== ';') out.push(st);
         cur = '';
         continue;
       }
+      if (ch === '\n' && depth === 0)
+      {
+        const st = cur.trim();
+        if (st) throw miss(st, startLine);
+        cur = '';
+        line++;
+        continue;
+      }
+      if (ch === '\n') line++;
       cur += ch;
     }
-    if (cur.trim()) out.push(cur.trim());
+    if (depth !== 0) throw new SyntaxError('语法错误：括号没有闭合（缺少 ' + depth + ' 个 ")"）');
+    const rest = cur.trim();
+    if (rest)
+    {
+      if (!/;\s*$/.test(rest)) throw miss(rest, startLine);
+      out.push(rest);
+    }
     return out;
   }
 
@@ -6042,7 +6675,14 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if ((m = /^deg\b\s*(.+)$/i.exec(t))) return { t: 'deg', v: evalNum(m[1]) };
     if ((m = /^at\b\s*(.+)$/i.exec(t))) return { t: 'at', name: m[1].trim() };
     if ((m = /^ang\b\s*(.+)$/i.exec(t))) return { t: 'ang', names: m[1].trim() };
-    if ((m = /^tri\b\s*(.+)$/i.exec(t))) return { t: 'tri', names: m[1].trim() };
+    /* tri(ABC) / tri(A,B,C) 函数写法与 tri ABC 等价，均可在任意嵌套区域使用 */
+    if ((m = /^tri\s*\(([\s\S]*)\)$/i.exec(t))) return { t: 'tri', names: m[1].trim() };
+    if ((m = /^tri\b\s*(.+)$/i.exec(t)))
+    {
+      let raw = m[1].trim();
+      if (/^\([\s\S]*\)$/.test(raw)) raw = raw.slice(1, -1).trim();
+      return { t: 'tri', names: raw };
+    }
     /* 先认“已知的点名”：避免 tO / Pto 这类名字被 \bto\b 误判成线段 */
     if (isKnownName(t)) return { t: 'id', name: t };
     if ((m = /\bto\b/.exec(t)))
@@ -6056,7 +6696,13 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
 
   function parseStmt(str)
   {
-    const s = String(str).trim();
+    let s = String(str == null ? '' : str).trim();
+    if (!s) throw new SyntaxError('语法错误：空语句');
+    /* 单条语句解析也强制要求分号：ChalkDSL.parse('...') 缺 ; 直接抛 SyntaxError */
+    if (!/;\s*$/.test(s))
+      throw new SyntaxError('语法错误：语句缺少分号 ";"（' + s.replace(/\s+/g, ' ').slice(0, 80) + '）');
+    s = s.replace(/;\s*$/, '').trim();
+    if (!s) throw new SyntaxError('语法错误：空语句');
     let m;
     if ((m = /^pt\s+([^\s,()]+)\s+at\s*\(([\s\S]*)\)$/i.exec(s)))
     {
@@ -6367,35 +7013,49 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   }
   const orthoOf = (A, B, C) => lineCross(A, perp(sub(C, B)), B, perp(sub(C, A)));
 
+  const GEOM_TOL = 1e-6;      /* 共线 / 共圆统一几何容差 */
   function isCollinear(pts)
   {
-    if (pts.length < 3) return false;
-    const base = sub(pts[1], pts[0]);
-    const bl = vlen(base);
-    if (bl < 1e-6) return false;
-    for (let i = 2; i < pts.length; i++)
+    /* 2 个点恒共线；2 个以上任意数量点，全部到首条非退化基线的距离 <= 1e-6 */
+    if (!pts || pts.length < 2) return false;
+    let A = null, B = null;
+    for (let i = 0; i < pts.length && !A; i++)
+      for (let j = i + 1; j < pts.length; j++)
+        if (Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]) > GEOM_TOL) { A = pts[i]; B = pts[j]; break; }
+    if (!A) return true;       /* 全部重合：视作退化共线 */
+    const base = sub(B, A), bl = vlen(base);
+    for (const p of pts)
     {
-      const v = sub(pts[i], pts[0]);
-      if (Math.abs(base[0] * v[1] - base[1] * v[0]) / bl > JUDGE_TOL) return false;
+      const v = sub(p, A);
+      const dist = Math.abs(base[0] * v[1] - base[1] * v[0]) / bl;
+      if (dist > GEOM_TOL) return false;
     }
     return true;
   }
   function concyclicCircle(pts)
   {
-    let c0 = null;
+    /* 3 个以上任意数量点：先找三个不共线点定圆，再逐个校验其余点到圆心距离（容差 1e-6） */
+    if (!pts || pts.length < 3) return null;
+    let c0 = null, r0 = 0;
     for (let i = 0; i + 2 < pts.length && !c0; i++)
       for (let j = i + 1; j + 1 < pts.length && !c0; j++)
         for (let k = j + 1; k < pts.length && !c0; k++)
         {
           const c = circumOf(pts[i], pts[j], pts[k]);
-          if (c) c0 = c;
+          if (c)
+          {
+            c0 = c;
+            r0 = Math.hypot(pts[i][0] - c[0], pts[i][1] - c[1]);
+          }
         }
     if (!c0) return null;
-    const r0 = Math.hypot(pts[0][0] - c0[0], pts[0][1] - c0[1]);
-    if (r0 < 1e-6) return null;
+    if (!(r0 > 1e-9)) return null;
     for (const p of pts)
-      if (Math.abs(Math.hypot(p[0] - c0[0], p[1] - c0[1]) - r0) > Math.max(JUDGE_TOL, r0 * 0.004))
-        return null;
+    {
+      if (!p || !isFinite(p[0]) || !isFinite(p[1])) return null;
+      const d = Math.hypot(p[0] - c0[0], p[1] - c0[1]);
+      if (Math.abs(d - r0) > GEOM_TOL) return null;
+    }
     return { c: c0, r: r0 };
   }
 
@@ -6561,13 +7221,21 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       return out;
     }
     if (isKnownName(t)) { out.push(t); return out; }
-    /* 连写的两点：AC / AOB 之类 */
-    for (let i = t.length - 1; i >= 1; i--)
+    /* 连写的多个点：AB / AC / ABC / P1P2P3 之类（优先多点切分） */
+    if (/^[A-Za-z_]\w*$/.test(t))
     {
-      const p = t.slice(0, i), q = t.slice(i);
-      if (isKnownName(p) && isKnownName(q)) { out.push(p, q); return out; }
+      for (let n = 4; n >= 2; n--)
+      {
+        try
+        {
+          const arr = splitNames(t, n);
+          if (arr && arr.length === n && arr.every(isKnownName)) { arr.forEach(x => out.push(x)); return out; }
+        }
+        catch (_) { }
+      }
+      out.push(t);
+      return out;
     }
-    if (/^[A-Za-z_]\w*$/.test(t)) out.push(t);
     return out;
   }
   function depIdsOf(tok)
@@ -6583,15 +7251,129 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     return ids;
   }
 
-  /* 动点的“宿主”：线段（两点之间）或圆 */
+  /* ---------------------------------------------------------
+     动点宿主 / 参数引擎（手绘与 DSL 共用）
+     椭圆与圆统一用参数方程：P(θ) = C + u·cosθ + v·sinθ
+     （无旋转时 u=(rx,0), v=(0,ry)，即 x=cx+rx·cosθ, y=cy+ry·sinθ）
+     反推角度：atan2((y-cy)/ry, (x-cx)/rx)，等价于归一化坐标的 atan2(v,u)
+     --------------------------------------------------------- */
+  function conicParamAt(c, pos)
+  {
+    let U = [1, 0], V = [0, 0];
+    try { const uv = conicUnitMap(c)(pos); U = [uv[0], uv[1]]; V = uv; } catch (_) { }
+    const theta = Math.atan2(V[1], V[0]);
+    const co = Math.cos(theta), si = Math.sin(theta);
+    return {
+      theta: theta,
+      a: U[0], b: U[1],
+      point: [c.C[0] + c.u[0] * co + c.v[0] * si, c.C[1] + c.u[1] * co + c.v[1] * si]
+    };
+  }
+  function conicPointAtTheta(c, theta)
+  {
+    const co = Math.cos(theta), si = Math.sin(theta);
+    return [c.C[0] + c.u[0] * co + c.v[0] * si, c.C[1] + c.u[1] * co + c.v[1] * si];
+  }
+  function parentTextOfShape(s, edge, override)
+  {
+    if (override) return String(override);
+    if (isPoly(s) && edge >= 0)
+    {
+      const nm = ensureVertexNames(s);
+      return nm[edge] + nm[(edge + 1) % nm.length];
+    }
+    return ensureShapeName(s);
+  }
+  function sprParentFromShape(s, edge, tokenOverride)
+  {
+    if (!s) return null;
+    const sid = ensureSid(s);
+    if (isConic(s))
+    {
+      const c = conicOf(s);
+      const tok = tokenOverride || ensureShapeName(s);
+      return { kind: 'conic', shapeType: s.type, token: tok, shapeId: sid, parentId: sid,
+        C: c.C, u: c.u, v: c.v, deps: uniqIds([sid].concat(depIdsOf(tok))) };
+    }
+    if (s.type === 'line')
+    {
+      const sg = segsOf(s)[0];
+      if (!sg) return null;
+      const tok = tokenOverride || ensureShapeName(s);
+      return { kind: 'seg', shapeType: 'line', token: tok, shapeId: sid, parentId: sid,
+        a: sg[0], b: sg[1], seg: -1, deps: uniqIds([sid].concat(depIdsOf(tok))) };
+    }
+    if (isPoly(s))
+    {
+      const es = typeof s.getEdges === 'function' ? s.getEdges() : [];
+      const ei = Math.max(0, Math.min((es.length || s.geom.p.length) - 1, edge == null ? 0 : edge));
+      let a, b;
+      if (es[ei]) { a = es[ei].a; b = es[ei].b; }
+      else
+      {
+        const P = s.geom.p, n = P.length;
+        a = ap(s.m, P[ei][0], P[ei][1]);
+        b = ap(s.m, P[(ei + 1) % n][0], P[(ei + 1) % n][1]);
+      }
+      if (!a || !b || Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9) return null;
+      const tok = tokenOverride || parentTextOfShape(s, ei);
+      return { kind: 'seg', shapeType: 'poly', token: tok, shapeId: sid, parentId: sid,
+        a: a, b: b, seg: ei, deps: uniqIds([sid].concat(depIdsOf(tok))) };
+    }
+    return null;
+  }
+  function sprParentFromObj(o, token, depsOverride, parentIdOverride)
+  {
+    if (!o) return null;
+    const deps = uniqIds((depsOverride || []).concat(o.id && !o.virtual ? [ensureSid(o)] : []));
+    if (isConic(o))
+    {
+      const c = conicOf(o);
+      const r = Math.max(Math.hypot(c.u[0], c.u[1]), Math.hypot(c.v[0], c.v[1]));
+      if (!(r > 1e-9)) return null;
+      return { kind: 'conic', shapeType: o.type, token: token, shapeId: o.virtual ? null : o.id,
+        parentId: parentIdOverride || (o.virtual ? null : o.id),
+        C: c.C, u: c.u, v: c.v, deps: deps };
+    }
+    if (o.type === 'line')
+    {
+      const sg = segsOf(o)[0];
+      if (!sg) return null;
+      return { kind: 'seg', shapeType: 'line', token: token, shapeId: o.virtual ? null : o.id,
+        parentId: parentIdOverride || (o.virtual ? null : o.id),
+        a: sg[0], b: sg[1], seg: -1, deps: deps };
+    }
+    if (isPoly(o))
+    {
+      const sg = segsOf(o)[0];
+      if (!sg) return null;
+      return { kind: 'seg', shapeType: 'poly', token: token, shapeId: o.virtual ? null : o.id,
+        parentId: parentIdOverride || (o.virtual ? null : o.id),
+        a: sg[0], b: sg[1], seg: 0, deps: deps };
+    }
+    return null;
+  }
+  /* 动点的“宿主”：画布上的线段/直线/多边形边/圆/椭圆，或任意点对、嵌套函数 cil(A,B) */
   function sprParentOf(tok)
   {
     const t = String(tok == null ? '' : tok).trim();
     if (!t) return null;
-    const deps = depIdsOf(t);
-    /* 1) 两个点 → 用这两点之间的那一段（天然不越界） */
-    let ns = namesOfToken(t);
-    if (!ns.length || ns.length > 2)
+    let deps = [];
+    try { deps = depIdsOf(t); } catch (_) { deps = []; }
+    /* 1) 函数嵌套：sprdot(in : cil(A,B)) / lne(A,B) / tri(ABC) / circumcircle(tri(ABC)) */
+    if (/^[A-Za-z_]\w*\s*\(/.test(t))
+    {
+      let o = null;
+      try { o = resolveObj(t); } catch (_) { o = null; }
+      if (!o) return null;
+      return sprParentFromObj(o, t, deps, null);
+    }
+    const known = IDX.get(t) || ALIAS.get(t);
+    /* 2) 直接命中画布上的圆 / 椭圆 */
+    if (known && isConic(known)) return sprParentFromShape(known, -1, t);
+    /* 3) 两个点 → 用这两点之间的那一段（天然不越界）：AB / A,B / A B */
+    let ns = namesOfToken(t).filter(x => hasPt(x));
+    if (ns.length !== 2)
     {
       const sp = t.split(/[\s,]+/).filter(Boolean);
       if (sp.length === 2 && hasPt(sp[0]) && hasPt(sp[1])) ns = sp;
@@ -6600,33 +7382,93 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     {
       const A = ptOfName(ns[0]), B = ptOfName(ns[1]);
       if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 1e-6) return null;
-      return { kind: 'seg', a: A, b: B, deps: deps };
+      let pid = null;
+      try { const vp = VPTS.get(ns[0]) || VPTS.get(ns[1]); if (vp && vp.s) pid = ensureSid(vp.s); } catch (_) { }
+      const pdeps = uniqIds(deps.concat(pid ? [pid] : []));
+      return { kind: 'seg', shapeType: 'seg', token: t, shapeId: pid, parentId: pid || ('seg:' + t),
+        a: A, b: B, seg: -1, deps: pdeps };
     }
-    /* 2) 命中画布上的图形 */
-    const s = IDX.get(t) || ALIAS.get(t);
-    if (s)
-    {
-      if (isConic(s))
-      {
-        const c = conicOf(s);
-        const r = Math.min(Math.hypot(c.u[0], c.u[1]), Math.hypot(c.v[0], c.v[1]));
-        if (!(r > 1e-6)) return null;
-        return { kind: 'circle', c: c.C, r: r, deps: deps };
-      }
-      if (s.type === 'line')
-      {
-        const sg = segsOf(s)[0];
-        if (!sg) return null;
-        return { kind: 'seg', a: sg[0], b: sg[1], deps: deps };
-      }
-      if (isPoly(s))
-      {
-        const sg = segsOf(s)[0];
-        if (!sg) return null;
-        return { kind: 'seg', a: sg[0], b: sg[1], deps: deps };
-      }
-    }
+    /* 4) 命中画布上的直线 / 多边形整体 */
+    if (known && (known.type === 'line' || isPoly(known)))
+      return sprParentFromShape(known, isPoly(known) ? 0 : -1, t);
     return null;
+  }
+  function sprParamForPar(par, pos)
+  {
+    if (!par) return null;
+    if (par.kind === 'seg')
+    {
+      const d = sub(par.b, par.a);
+      const L2 = d[0] * d[0] + d[1] * d[1] || 1;
+      let t = ((pos[0] - par.a[0]) * d[0] + (pos[1] - par.a[1]) * d[1]) / L2;
+      t = Math.max(0, Math.min(1, t));
+      return { t: t, theta: 0,
+        point: [par.a[0] + d[0] * t, par.a[1] + d[1] * t] };
+    }
+    const cp = conicParamAt({ C: par.C, u: par.u, v: par.v }, pos);
+    return { t: 0, theta: cp.theta, point: cp.point };
+  }
+  function syncSprMirror(m, c)
+  {
+    if (!m || !c) return;
+    if (c.parentId) m.parentId = c.parentId;
+    if (c.k === 'spr' || c.k === 'curpt')
+    {
+      const t = Number(c.t);
+      m.t = isFinite(t) ? t : 0;
+      const th = Number(c.theta != null ? c.theta : c.th);
+      m.theta = isFinite(th) ? th : 0;
+      if (c.k === 'curpt' && c.parentId) m.parentId = c.parentId;
+    }
+  }
+  /* 默认落点：避开已有标点，防止刚创建的动点与现有点重合而被合并/复用 */
+  function sprDefaultPos(par)
+  {
+    const clash = q => shapes.some(o => o && o.type === 'mark' &&
+      Math.hypot((o.geom.ax || 0) - q[0], (o.geom.ay || 0) - q[1]) < 8);
+    if (par.kind === 'seg')
+    {
+      const fr = [0.5, 0.25, 0.75, 0.35, 0.65, 0.15, 0.85, 0.45, 0.55];
+      for (const t of fr)
+      {
+        const q = [par.a[0] + (par.b[0] - par.a[0]) * t, par.a[1] + (par.b[1] - par.a[1]) * t];
+        if (!clash(q)) return q;
+      }
+      return [par.a[0] + (par.b[0] - par.a[0]) * 0.5, par.a[1] + (par.b[1] - par.a[1]) * 0.5];
+    }
+    const fr = [0.25, 0.75, 0.125, 0.375, 0.625, 0.875, 0.5, 0.05, 0.45, 0.55, 0.95];
+    for (const f of fr)
+    {
+      const q = conicPointAtTheta(par, f * Math.PI * 2);
+      if (!clash(q)) return q;
+    }
+    return conicPointAtTheta(par, Math.PI);
+  }
+  /* 统一创建动点：手绘工具、DSL、标点自动吸附都走这里；参数 / parentId 全部落盘可序列化 */
+  function createDynamicPoint(par, pos, opts)
+  {
+    opts = opts || {};
+    if (!par) throw new Error('动点缺少宿主图形');
+    let pos0 = pos;
+    if (!pos0) pos0 = sprDefaultPos(par);
+    else if (par.kind !== 'seg' && Math.hypot(pos0[0] - par.C[0], pos0[1] - par.C[1]) < 1e-6) pos0 = sprDefaultPos(par);
+    const q = sprParamForPar(par, pos0);
+    const kindName = par.kind === 'seg' ? 'seg'
+      : (par.shapeType === 'ellipse' ? 'ellipse' : 'circle');
+    const pid = par.parentId || (par.kind === 'seg' ? ('seg:' + par.token) : ('virt:' + par.token));
+    const ctor = {
+      k: 'spr', src: par.token, kind: kindName,
+      parentId: pid, t: q.t, th: q.theta, theta: q.theta,
+      pa: uniqIds(par.deps || [])
+    };
+    if (par.shapeId) ctor.hostId = par.shapeId;
+    if (par.kind === 'seg' && par.seg >= 0) ctor.edge = par.seg;
+    const m = mkPoint(q.point[0], q.point[1], opts.label || '');
+    m.dslKind = opts.dslKind || 'spr';
+    m.ctor = ctor;
+    if (opts.name) m.dslName = opts.name;
+    syncSprMirror(m, ctor);
+    return m;
   }
 
   /* 求交失败时给出人话解释 */
@@ -6684,15 +7526,22 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   }
   function hideNode(s, on)
   {
+    /* 标点永远不隐藏：父图形失效时统一走“标黄警示” */
+    if (on && s && s.type === 'mark') return setOrphan(s, true);
     const was = !!s.__v2hidden;
     if (on) s.__v2hidden = true; else if (s.__v2hidden) delete s.__v2hidden;
     return was !== !!on;
   }
-  /* 交点标点失去交点 → 标黄（孤儿态），而不是隐藏 */
+  /* 交点 / 动点 / 依附标点失去父图形 → 标黄（孤儿态），而不是隐藏 */
   function setOrphan(s, on)
   {
     const was = !!s.__v2orphan;
-    if (on) s.__v2orphan = true; else if (s.__v2orphan) delete s.__v2orphan;
+    if (on)
+    {
+      s.__v2orphan = true;
+      if (s.type === 'mark' && s.__v2hidden) delete s.__v2hidden;
+    }
+    else if (s.__v2orphan) delete s.__v2orphan;
     return was !== !!on;
   }
   function sigOf(s)
@@ -6762,7 +7611,7 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       const s = shapes[i];
       if (!s) continue;
       if (s.type !== 'mark') continue;
-      /* 手画标点（无 dslKind）持续尝试绑定；不设 __v2scan 永久跳过，失败下一帧重试 */
+      /* 手画标点（无 dslKind）持续尝试绑定；失败下一帧重试 */
       if (s.ctor || s.dslKind) continue;
       try { bindMarkAuto(s); } catch (_) { }
     }
@@ -6770,14 +7619,13 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     {
       const s = shapes[i];
       if (!s || s.type === 'mark') continue;
-      if (s.__v2scan) continue;
-      s.__v2scan = 1;
       if (s.ctor) continue;
+      /* 端点吸附到动点 / 动点相关点（交点、中点等）的手画线段立即建立 segpt 依赖 */
       try
       {
         if (s.type === 'line') bindLineAuto(s);
         else if (s.type === 'tri' || s.type === 'quad') bindPolyAuto(s);
-        else if (s.type === 'circle') bindCircleAuto(s);
+        else if (s.type === 'circle' || s.type === 'ellipse') bindCircleAuto(s);
       }
       catch (_) { }
     }
@@ -6900,9 +7748,9 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       if (isConic(o))
       {
         const cc = conicOf(o);
-        const r = Math.min(Math.hypot(cc.u[0], cc.u[1]), Math.hypot(cc.v[0], cc.v[1]));
-        const d = Math.abs(distPt(q, cc.C) - r);
-        if (d < bd) { bd = d; best = { o: o, th: Math.atan2(q[1] - cc.C[1], q[0] - cc.C[0]) }; }
+        const cp = conicParamAt(cc, q);
+        const d = distPt(q, cp.point);
+        if (d < bd) { bd = d; best = { o: o, conic: true, th: cp.theta }; }
         continue;
       }
       const segs = segsOf(o);
@@ -6918,9 +7766,13 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       }
     }
     if (!best) return;
-    const c = { k: 'curpt', sid: best.o.id, seg: best.seg || 0, t: best.t, th: best.th, pa: [best.o.id] };
+    const oid = ensureSid(best.o);
+    const c = best.conic
+      ? { k: 'curpt', sid: oid, parentId: oid, seg: -1, t: 0, th: best.th, theta: best.th, kind: 'conic', pa: [oid] }
+      : { k: 'curpt', sid: oid, parentId: oid, seg: best.seg || 0, t: best.t, th: 0, theta: 0, pa: [oid] };
     if (wouldCycle(ensureSid(m), c.pa)) return;
     m.ctor = c;
+    syncSprMirror(m, c);
   }
 
   function recomputeNode(s, force)
@@ -6935,32 +7787,18 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     {
       let A = null, B = null;
       if (c.ia) A = shapeById(c.ia);
+      else { try { A = resolveObj(c.a); } catch (_) { A = null; } }
       if (c.ib) B = shapeById(c.ib);
-      if (!A || !B)
-      {
-        try { A = A || resolveObj(c.a); } catch (_) { }
-        try { B = B || resolveObj(c.b); } catch (_) { }
-      }
+      else { try { B = resolveObj(c.b); } catch (_) { B = null; } }
       if (!A || !B) return setOrphan(s, true);
       let pts = [];
       try { pts = polarOrder(intersections(A, B), A, B); } catch (_) { pts = []; }
       /* 交点不存在 → 标黄（不隐藏、不报错）；恢复后自动转回正常色 */
       if (!pts.length) return setOrphan(s, true);
-      let pick = pts[c.index] || null;
-      /* 连续性优先：拖动/旋转时优先挑离上一帧最近的那个，避免 A、B 互换 */
-      const last = s.__last;
-      if (last)
-      {
-        let best = null, bd = 1e9;
-        for (const q of pts)
-        {
-          const d = Math.hypot(q[0] - last[0], q[1] - last[1]);
-          if (d < bd) { bd = d; best = q; }
-        }
-        const jump = pick ? Math.hypot(pick[0] - last[0], pick[1] - last[1]) : 1e9;
-        if (best && bd < jump) pick = best;
-      }
-      /* 索引越界（相切只剩一个交点、或极角重合）：标黄，不越界不互换 */
+      /* 严格按极角序号取自己的交点：索引越界（两交点只剩一个 / 相切）时
+         该交点已经“脱离”，必须标黄并留在自己最后的位置，绝不借用 pts[0]
+         导致两个交点重合在同一处。 */
+      const pick = pts[c.index] || null;
       if (!pick) return setOrphan(s, true);
       const moved = markMoveTo(s, pick);
       s.__last = [pick[0], pick[1]];
@@ -7019,17 +7857,19 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if (c.k === 'mid')
     {
       let A, B;
-      try { A = ptOfName(c.a); B = ptOfName(c.b); } catch (_) { return hideNode(s, true); }
+      try { A = ptOfName(c.a); B = ptOfName(c.b); } catch (_) { return setOrphan(s, true); }
       const M = midOf(A, B);
-      return hideNode(s, false) || markMoveTo(s, M);
+      setOrphan(s, false);
+      return markMoveTo(s, M);
     }
     if (c.k === 'midsegsrc')
     {
       let sg = null;
       try { sg = segsOf(resolveObj(c.src))[0]; } catch (_) { sg = null; }
-      if (!sg) return hideNode(s, true);
+      if (!sg) return setOrphan(s, true);
       const M = midOf(sg[0], sg[1]);
-      return hideNode(s, false) || markMoveTo(s, M);
+      setOrphan(s, false);
+      return markMoveTo(s, M);
     }
     if (c.k === 'poly2')
     {
@@ -7083,9 +7923,16 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if (c.k === 'cirpt')
     {
       const C = c.center ? shapeById(c.center) : null;
-      if (!C) return false;
+      if (!C) return hideNode(s, true);
       const w = ptOf(C), L = inv(s.m);
       const lo = ap(L, w[0], w[1]);
+      /* 椭圆：只需让中心跟随锚点，rx / ry 与旋转保持不变 */
+      if (s.type === 'ellipse')
+      {
+        const dm = Math.hypot(lo[0] - s.geom.cx, lo[1] - s.geom.cy);
+        s.geom.cx = lo[0]; s.geom.cy = lo[1];
+        return hideNode(s, false) || dm > 0.002;
+      }
       const k = Math.hypot(s.m[0], s.m[1]) || 1;
       let r = s.geom.r;
       if (c.through)
@@ -7101,23 +7948,29 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if (c.k === 'curpt')
     {
       const P = c.sid ? shapeById(c.sid) : null;
-      if (!P) return hideNode(s, true);
+      if (!P) return setOrphan(s, true);
       let q = null;
-      if (P.type === 'circle' || P.type === 'ellipse')
+      let th = Number(c.theta != null ? c.theta : c.th);
+      if (!isFinite(th)) th = 0;
+      if (isConic(P))
       {
         const cc = conicOf(P);
-        const r = Math.min(Math.hypot(cc.u[0], cc.u[1]), Math.hypot(cc.v[0], cc.v[1]));
-        q = [cc.C[0] + r * Math.cos(c.th || 0), cc.C[1] + r * Math.sin(c.th || 0)];
+        c.th = th; c.theta = th; c.t = 0;
+        q = conicPointAtTheta(cc, th);
       }
       else
       {
         const sg = segsOf(P)[c.seg || 0];
-        if (!sg) return hideNode(s, true);
+        if (!sg) return setOrphan(s, true);
         const t = Math.max(0, Math.min(1, Number(c.t) || 0));
+        c.t = t; c.th = 0; c.theta = 0;
         q = [sg[0][0] + (sg[1][0] - sg[0][0]) * t, sg[0][1] + (sg[1][1] - sg[0][1]) * t];
       }
+      c.parentId = P.id;
+      syncSprMirror(s, c);
       const moved = markMoveTo(s, q);
-      return hideNode(s, false) || moved;
+      setOrphan(s, false);
+      return moved;
     }
     /* 锚点：圆心 / 线段端点，跟随所属图形 */
     if (c.k === 'anchorpt')
@@ -7142,49 +7995,74 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     }
     if (c.k === 'spr')
     {
-      const par = sprParentOf(c.src);
-      if (!par) return hideNode(s, true);
+      let par = null;
+      try
+      {
+        /* 宿主是画布上的具体图形（线段 / 直线 / 多边形边 / 圆 / 椭圆）时，父图形被删即失效标黄 */
+        if (c.hostId)
+        {
+          const host = shapeById(c.hostId);
+          if (host) par = sprParentFromShape(host, (c.edge != null && c.edge >= 0) ? c.edge : -1);
+        }
+        else par = sprParentOf(c.src);
+        if (par && par.token && c.src !== par.token) c.src = par.token;
+        if (par && par.kind === 'seg' && par.seg >= 0) c.edge = par.seg;
+      }
+      catch (_) { par = null; }
+      if (!par) return setOrphan(s, true);
       let p;
       if (par.kind === 'seg')
       {
-        /* 参数 t 强制夹在 [0,1]：永远跑不出 AB 这一段 */
+        /* 参数 t 强制夹在 [0,1]：永远跑不出这一段 */
         let t = Number(c.t);
         if (!isFinite(t)) t = 0.5;
         t = Math.max(0, Math.min(1, t));
-        c.t = t;
+        c.t = t; c.theta = 0; c.th = 0;
+        c.kind = 'seg';
         p = [par.a[0] + (par.b[0] - par.a[0]) * t, par.a[1] + (par.b[1] - par.a[1]) * t];
       }
       else
       {
-        const th = Number(c.th) || 0;
-        p = [par.c[0] + par.r * Math.cos(th), par.c[1] + par.r * Math.sin(th)];
+        /* 圆 / 椭圆统一参数方程：P(θ) = C + u·cosθ + v·sinθ */
+        let th = Number(c.theta != null ? c.theta : c.th);
+        if (!isFinite(th)) th = 0;
+        c.theta = th; c.th = th; c.t = 0;
+        c.kind = par.shapeType === 'ellipse' ? 'ellipse' : 'circle';
+        p = conicPointAtTheta({ C: par.C, u: par.u, v: par.v }, th);
       }
+      if (par.parentId) c.parentId = par.parentId;
+      else if (!c.parentId) c.parentId = par.kind === 'seg' ? ('seg:' + c.src) : ('virt:' + c.src);
+      if (par.shapeId) c.hostId = par.shapeId; else if (c.hostId) delete c.hostId;
+      c.kind = par.kind === 'seg' ? 'seg' : (par.shapeType === 'ellipse' ? 'ellipse' : 'circle');
+      syncSprMirror(s, c);
       const moved = markMoveTo(s, p);
-      return hideNode(s, false) || moved;
+      setOrphan(s, false);
+      return moved;
     }
 
     /* ---- 基于“三点”的派生构造：五心 / 内切圆 / 外接圆 / 中线交点等 ----
        依赖三个点名，动点一动就沿 DAG 重新计算，整条链跟着动。 */
     if (c.k === 'tri3')
     {
+      const badTri = () => (s.type === 'mark' ? setOrphan(s, true) : hideNode(s, true));
       let P = null;
-      try { P = c.names.map(n => ptOfName(n)); } catch (_) { return hideNode(s, true); }
-      if (P.length < 3) return hideNode(s, true);
+      try { P = c.names.map(n => ptOfName(n)); } catch (_) { return badTri(); }
+      if (P.length < 3) return badTri();
       let out = null, outR = null;
       switch (c.kind)
       {
         case 'centroid': out = [(P[0][0] + P[1][0] + P[2][0]) / 3, (P[0][1] + P[1][1] + P[2][1]) / 3]; break;
-        case 'orthocenter': out = orthoOf(P[0], P[1], P[2]); if (!out) return hideNode(s, true); break;
+        case 'orthocenter': out = orthoOf(P[0], P[1], P[2]); if (!out) return badTri(); break;
         case 'incenter': out = incenterOf(P[0], P[1], P[2]); break;
-        case 'circumcenter': out = circumOf(P[0], P[1], P[2]); if (!out) return hideNode(s, true); break;
+        case 'circumcenter': out = circumOf(P[0], P[1], P[2]); if (!out) return badTri(); break;
         case 'incircle':
           out = incenterOf(P[0], P[1], P[2]);
           outR = distToLine(out, P[0], P[1]);
-          if (!(outR > 1e-6)) return hideNode(s, true);
+          if (!(outR > 1e-6)) return badTri();
           break;
         case 'circumcircle':
           out = circumOf(P[0], P[1], P[2]);
-          if (!out) return hideNode(s, true);
+          if (!out) return badTri();
           outR = Math.hypot(P[0][0] - out[0], P[0][1] - out[1]);
           break;
         default: return false;
@@ -7200,6 +8078,7 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
         return hideNode(s, false) || dm > 0.002;
       }
       const moved = markMoveTo(s, out);
+      setOrphan(s, false);
       return hideNode(s, false) || moved;
     }
 
@@ -7219,6 +8098,81 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       else return false;
       const half = Math.min(Math.max(len * 1.2, 600), 1100);
       const u = unit(dir);
+      const L = inv(s.m);
+      const p1 = ap(L, P[0] - u[0] * half, P[1] - u[1] * half);
+      const p2 = ap(L, P[0] + u[0] * half, P[1] + u[1] * half);
+      const dm = Math.hypot(p1[0] - s.geom.a[0], p1[1] - s.geom.a[1]) +
+        Math.hypot(p2[0] - s.geom.b[0], p2[1] - s.geom.b[1]);
+      s.geom.a = [p1[0], p1[1]]; s.geom.b = [p2[0], p2[1]];
+      return hideNode(s, false) || dm > 0.005;
+    }
+    if (c.k === 'tri_aux' || c.k === 'triline')
+    {
+      /* 三角形工具：中线 / 高线 / 角平分线（标点或线段），依赖三个顶点名 */
+      const bad = () => (s.type === 'mark' ? setOrphan(s, true) : hideNode(s, true));
+      let P = null;
+      try { P = (c.names || []).map(n => ptOfName(n)); } catch (_) { return bad(); }
+      if (P.length < 3) return bad();
+      const vi = Math.max(0, Math.min(2, c.vi | 0));
+      const V = P[vi];
+      const others = P.filter((q, i) => i !== vi);
+      const P1 = others[0], P2 = others[1];
+      let F = null;
+      if (c.kind === 'median') F = midOf(P1, P2);
+      else if (c.kind === 'altitude') F = footOnLine(V, P1, P2);
+      else if (c.kind === 'bisector')
+      {
+        const u1 = unit(sub(P1, V)), u2 = unit(sub(P2, V));
+        let d = add(u1, u2);
+        if (vlen(d) < 1e-6) d = perp(u1);
+        F = lineCross(V, d, P1, sub(P2, P1));
+      }
+      if (!F || !isFinite(F[0]) || !isFinite(F[1])) return bad();
+      if (c.k === 'tri_aux')
+      {
+        setOrphan(s, false);
+        return markMoveTo(s, F);
+      }
+      const L = inv(s.m);
+      const a = ap(L, V[0], V[1]), b = ap(L, F[0], F[1]);
+      const dm = Math.hypot(a[0] - s.geom.a[0], a[1] - s.geom.a[1]) +
+        Math.hypot(b[0] - s.geom.b[0], b[1] - s.geom.b[1]);
+      s.geom.a = [a[0], a[1]]; s.geom.b = [b[0], b[1]];
+      return hideNode(s, false) || dm > 0.005;
+    }
+    if (c.k === 'bisang')
+    {
+      /* 角平分线 bisect(ang AOB)：随顶点 / 边上两点联动 */
+      let A = null, O = null, B = null;
+      try { A = ptOfName(c.names[0]); O = ptOfName(c.names[1]); B = ptOfName(c.names[2]); }
+      catch (_) { return hideNode(s, true); }
+      const v1 = sub(A, O), v2 = sub(B, O);
+      if (vlen(v1) < 1e-6 || vlen(v2) < 1e-6) return hideNode(s, true);
+      const ua = unit(v1), ub = unit(v2);
+      let d = add(ua, ub);
+      if (vlen(d) < 1e-6) d = perp(ua);
+      const half = INF_HALF * 0.6, u = unit(d);
+      const L = inv(s.m);
+      const p1 = ap(L, O[0] - u[0] * half, O[1] - u[1] * half);
+      const p2 = ap(L, O[0] + u[0] * half, O[1] + u[1] * half);
+      const dm = Math.hypot(p1[0] - s.geom.a[0], p1[1] - s.geom.a[1]) +
+        Math.hypot(p2[0] - s.geom.b[0], p2[1] - s.geom.b[1]);
+      s.geom.a = [p1[0], p1[1]]; s.geom.b = [p2[0], p2[1]];
+      return hideNode(s, false) || dm > 0.005;
+    }
+    if (c.k === 'bis2')
+    {
+      /* 两条相交直线 / 边的角平分线（两条互相垂直），ca / cb 为边或直线 token */
+      let A = null, B = null;
+      try { A = resolveObj(c.ca); B = resolveObj(c.cb); } catch (_) { A = null; B = null; }
+      const sg1 = A ? segsOf(A)[0] : null, sg2 = B ? segsOf(B)[0] : null;
+      if (!sg1 || !sg2) return hideNode(s, true);
+      const P = segSegPts(sg1, sg2, -INF_T, INF_T, -INF_T, INF_T)[0];
+      if (!P) return hideNode(s, true);
+      const d1 = unit(sub(sg1[1], sg1[0])), d2 = unit(sub(sg2[1], sg2[0]));
+      let dir = c.side === 'minus' ? sub(d1, d2) : add(d1, d2);
+      if (vlen(dir) < 1e-6) dir = perp(d1);
+      const u = unit(dir), half = INF_HALF * 0.6;
       const L = inv(s.m);
       const p1 = ap(L, P[0] - u[0] * half, P[1] - u[1] * half);
       const p2 = ap(L, P[0] + u[0] * half, P[1] + u[1] * half);
@@ -7286,6 +8240,7 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   let LAST_SIG = null;
   function cascade(force)
   {
+    VCACHE = new Map();
     const nodes = shapes.filter(s => s.ctor);
     if (!nodes.length) return false;
     const memo = new Map();
@@ -7294,12 +8249,13 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     let changed = false;
     for (const s of nodes)
     {
-      try { if (recomputeNode(s)) changed = true; } catch (_) { }
+      try { if (recomputeNode(s, force)) changed = true; } catch (_) { }
     }
     return changed;
   }
   function updateIntersectionMarks(changedShapeId)
   {
+    VCACHE = new Map();
     const start = shapeById(changedShapeId);
     if (!start) return false;
     const ids = new Set([start.id]);
@@ -7332,7 +8288,7 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   }
   function sprAt(p)
   {
-    const tol = 13 / view.k;
+    const tol = 20 / view.k;
     let best = null, bd = tol;
     for (const s of sprPoints())
     {
@@ -7406,9 +8362,84 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     }
     if (fn === 'tri')
     {
-      const pts = args.map(ptArg);
-      if (pts.length !== 3) throw new Error('tri 需要 3 个点');
-      return markVirtual(mkPoly(pts));
+      /* tri(ABC) / tri(A,B,C) / tri(A B C) 均可；返回可嵌套的虚拟三角形 */
+      let pts = null, nm = null;
+      if (args.length === 3) { pts = args.map(ptArg); try { nm = args.map(a => String(a).trim()); } catch (_) { } }
+      else if (args.length === 1)
+      {
+        const raw = args[0].trim();
+        const mt = /^tri\s*\(([\s\S]*)\)$/i.exec(raw);
+        if (mt)
+        {
+          const innerTri = buildNested('tri', mt[1]);
+          if (innerTri && isPoly(innerTri)) return innerTri;
+        }
+        try { nm = splitNames(raw, 3); pts = nm.map(ptTok); }
+        catch (_)
+        {
+          try { const o = resolveObj(raw); if (isPoly(o)) { pts = vertsOf(o).slice(0, 3); nm = null; } } catch (__) { }
+        }
+      }
+      if (!pts || pts.length !== 3) throw new Error('tri 需要 3 个点（tri(ABC) 或 tri(A,B,C)）');
+      const tri = markVirtual(mkPoly(pts));
+      if (nm) { try { tri.dslV = nm.slice(0, 3); } catch (_) { } }
+      return tri;
+    }
+    if (fn === 'centroid' || fn === 'orthocenter' || fn === 'incenter' || fn === 'circumcenter' ||
+      fn === 'incircle' || fn === 'circumcircle')
+    {
+      /* 三角形相关函数同样可嵌套，例如 circumcircle(tri(ABC)) */
+      let pts = null;
+      if (args.length === 3) pts = args.map(ptArg);
+      else if (args.length === 1)
+      {
+        const raw = args[0].trim();
+        const mt = /^tri\s*\(([\s\S]*)\)$/i.exec(raw);
+        if (mt)
+        {
+          const tri = buildNested('tri', mt[1]);
+          if (tri && isPoly(tri)) pts = vertsOf(tri);
+        }
+        else
+        {
+          try { const o = resolveObj(raw); if (isPoly(o)) pts = vertsOf(o).slice(0, 3); } catch (_) { }
+          if (!pts)
+          {
+            try { pts = resolveObj('tri(' + raw + ')') && vertsOf(resolveObj('tri(' + raw + ')')); } catch (_) { }
+          }
+        }
+      }
+      if (!pts || pts.length < 3) throw new Error(fn + ' 需要 3 个点或 tri(ABC)');
+      const A = pts[0], B = pts[1], C = pts[2];
+      if (fn === 'centroid')
+        return markVirtual(mkPoint((A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, ''));
+      if (fn === 'incenter')
+      {
+        const I = incenterOf(A, B, C);
+        return markVirtual(mkPoint(I[0], I[1], ''));
+      }
+      if (fn === 'orthocenter')
+      {
+        const H = orthoOf(A, B, C);
+        if (!H) throw new Error('三点共线，垂心不存在');
+        return markVirtual(mkPoint(H[0], H[1], ''));
+      }
+      if (fn === 'circumcenter')
+      {
+        const O = circumOf(A, B, C);
+        if (!O) throw new Error('三点共线，外心不存在');
+        return markVirtual(mkPoint(O[0], O[1], ''));
+      }
+      if (fn === 'incircle')
+      {
+        const I = incenterOf(A, B, C);
+        const r = distToLine(I, A, B);
+        if (!(r > 1e-9)) throw new Error('三角形退化，内切圆不存在');
+        return markVirtual(mkCircle(I, r));
+      }
+      const O = circumOf(A, B, C);
+      if (!O) throw new Error('三点共线，外接圆不存在');
+      return markVirtual(mkCircle(O, Math.hypot(A[0] - O[0], A[1] - O[1])));
     }
     return null;
   }
@@ -7496,6 +8527,8 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     }
     if (!(Math.abs(r) > 1e-6)) throw new Error('半径无效');
     const s = mkCircle(O, Math.abs(r));
+    if (st.args[0].name && hasPt(st.args[0].name))
+      s.ctor = { k: 'cirr', o: st.args[0].name, r: Math.abs(r), pa: uniqIds(depIdsOf(st.args[0].name)) };
     return { shapes: [s], out: [s] };
   };
 
@@ -7618,36 +8651,64 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     let d = add(ua, ub);
     if (vlen(d) < 1e-6) d = perp(ua);
     const s = mkLineAt(O, d, INF_HALF * 0.6, true);
+    /* 角平分线也纳入 DAG：顶点 / 边上两点如果是动点，平分线随之联动 */
+    s.ctor = { k: 'bisang', names: [nm[0], nm[1], nm[2]],
+      pa: uniqIds(depIdsOf(nm[0]).concat(depIdsOf(nm[1]), depIdsOf(nm[2]))) };
     return { shapes: [s], out: [s] };
   };
 
-  /* 三角形参数：tri ABC / 空格 / 某个多边形的名字 */
-  function triVerts(arg)
+  /* 三角形参数：tri(ABC) / tri(A,B,C) / tri ABC / 空格 / 某个多边形的名字 */
+  function triRawArg(arg)
   {
-    const raw = String((arg && (arg.names || arg.name)) || '').trim();
-    if (raw && !/[,\s]/.test(raw))
-    {
-      try
-      {
-        const o = objOf(raw);
-        if (isPoly(o)) return vertsOf(o).slice(0, 3);
-      } catch (_) { }
-    }
-    const nm = splitNames(raw, 3);
-    return nm.map(ptTok);
+    if (arg == null) return '';
+    if (typeof arg === 'string') return arg.trim();
+    if (arg.names !== undefined && arg.names !== null) return String(arg.names).trim();
+    if (arg.name !== undefined && arg.name !== null) return String(arg.name).trim();
+    return '';
   }
-
-  /* 从“三点/三角形”参数里解析出三个点名（用于绑定 DAG 依赖） */
+  function stripTriParen(raw)
+  {
+    let t = String(raw || '').trim();
+    const m = /^tri\s*\(([\s\S]*)\)$/i.exec(t);
+    if (m) t = m[1].trim();
+    else if (/^\([\s\S]*\)$/.test(t)) t = t.slice(1, -1).trim();
+    return t;
+  }
   function triNames(arg)
   {
-    const raw = String((arg && (arg.names || arg.name)) || '').trim();
-    if (raw && !/[,\s]/.test(raw) && !(IDX.has(raw) && isPoly(IDX.get(raw))))
+    const raw0 = triRawArg(arg);
+    const raw = stripTriParen(raw0);
+    if (!raw) throw new Error('缺少三角形的三个点');
+    /* 逗号分隔：A,B,C */
+    const parts = splitTop(raw, ',').map(x => x.trim()).filter(Boolean);
+    if (parts.length === 3) return parts;
+    if (parts.length > 1)
     {
-      /* 连写 PQR 且不是多边形名 → 拆成三个点名 */
-      try { return splitNames(raw, 3); } catch (_) { }
+      const flat = [];
+      parts.forEach(x => x.split(/\s+/).filter(Boolean).forEach(y => flat.push(y)));
+      if (flat.length === 3) return flat;
+      throw new Error('三角形需要恰好 3 个点：' + raw);
     }
-    /* 若是多边形对象名，取它绑定的三个顶点名（有 vertpt/poly2 ctor 时用名字，否则退回几何） */
+    /* 空格分隔：A B C */
+    if (/\s/.test(raw))
+    {
+      const sp = raw.split(/\s+/).filter(Boolean);
+      if (sp.length === 3) return sp;
+      throw new Error('三角形需要恰好 3 个点：' + raw);
+    }
+    /* 多边形名字：取它登记/绑定的三个顶点名 */
+    try
+    {
+      const o = IDX.get(raw) || ALIAS.get(raw) || objOf(raw);
+      if (o && isPoly(o)) return ensureVertexNames(o).slice(0, 3);
+    }
+    catch (_) { }
+    /* 连写三个点名：ABC / P1P2P3 */
     return splitNames(raw, 3);
+  }
+  function triVerts(arg)
+  {
+    return triNames(arg).map(ptTok);
   }
   function triDepIds(arg)
   {
@@ -7765,24 +8826,61 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     return { shapes: [], out: [] };
   };
 
+  function flattenPointArgNames(args)
+  {
+    const ns = [];
+    (args || []).forEach(a =>
+    {
+      if (!a) return;
+      if (a.t === 'tri') { try { triNames(a).forEach(x => ns.push(x)); return; } catch (_) { } }
+      if (a.names !== undefined)
+      {
+        String(a.names).split(/[\s,]+/).filter(Boolean).forEach(x => ns.push(x));
+        return;
+      }
+      const nm = String(a.name == null ? '' : a.name).trim();
+      if (!nm) return;
+      if (isKnownName(nm)) { ns.push(nm); return; }
+      const sp = nm.split(/[\s,]+/).filter(Boolean);
+      if (sp.length > 1) sp.forEach(x => ns.push(x));
+      else ns.push(nm);
+    });
+    return ns;
+  }
   REG.ifinline = st =>
   {
-    const pts = st.args.map(a => ptTok(a.name));
-    if (pts.length < 3) throw new Error('ifinline 至少需要 3 个点');
+    const ns = flattenPointArgNames(st.args);
+    if (ns.length < 2) throw new Error('ifinline 至少需要 2 个点');
+    const pts = ns.map(n => ptTok(n));
     if (!isCollinear(pts)) return { shapes: [], note: '不共线 ✗' };
     const out = [];
-    if (st.outs && st.outs.length) out.push(mkLineAt(pts[0], sub(pts[1], pts[0]), INF_HALF * 0.6, true));
+    if (st.outs && st.outs.length)
+    {
+      const s = mkLineAt(pts[0], sub(pts[1], pts[0]), INF_HALF * 0.6, true);
+      s.ctor = { k: 'line2', a: ns[0], b: ns[1],
+        pa: uniqIds(depIdsOf(ns[0]).concat(depIdsOf(ns[1]))) };
+      out.push(s);
+    }
     return { shapes: out, out: out, note: '共线 ✓' };
   };
 
   REG.ifincil = st =>
   {
-    const pts = st.args.map(a => ptTok(a.name));
-    if (pts.length < 3) throw new Error('ifincil 至少需要 3 个点');
+    const ns = flattenPointArgNames(st.args);
+    if (ns.length < 3) throw new Error('ifincil 至少需要 3 个点');
+    const pts = ns.map(n => ptTok(n));
     const cc = concyclicCircle(pts);
     if (!cc) return { shapes: [], note: '不共圆 ✗' };
     const out = [];
-    if (st.outs && st.outs.length) out.push(mkCircle(cc.c, cc.r));
+    if (st.outs && st.outs.length)
+    {
+      const s = mkCircle(cc.c, cc.r);
+      /* 绑定到前三个点（不共线三点定圆），其余点作为附加校验依赖 */
+      const triN = ns.slice(0, 3);
+      s.ctor = { k: 'tri3', kind: 'circumcircle', names: triN,
+        pa: uniqIds(ns.reduce((acc, n) => acc.concat(depIdsOf(n)), [])) };
+      out.push(s);
+    }
     return { shapes: out, out: out, note: '共圆 ✓' };
   };
 
@@ -7806,7 +8904,8 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       const m = mkPoint(pts[i][0], pts[i][1], nm);
       m.dslKind = 'inter';
       /* 交点绑定：记住“我是 A 与 B 的第 index 个交点”，父图形一动就跟着走 */
-      m.ctor = { k: 'inter', a: srcA, b: srcB, index: i, pa: uniqIds(pa.concat(pb)), pb: pb };
+      m.ctor = { k: 'inter', a: srcA, b: srcB, index: i, pa: uniqIds(pa.concat(pb)), pb: pb,
+        ia: a.virtual ? null : a.id, ib: b.virtual ? null : b.id };
       made.push(m);
     });
     return {
@@ -7823,13 +8922,9 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     const tok = (arg.t === 'in' ? arg.name : (arg.name || '')).trim();
     if (!tok) throw new Error('sprdot 需要一条边或圆：sprdot(in : AB) -> P');
     const par = sprParentOf(tok);
-    if (!par) throw new Error('「' + tok + '」不是线段 / 直线 / 圆，不能放动点');
-    const p = par.kind === 'seg'
-      ? [par.a[0] + (par.b[0] - par.a[0]) * 0.5, par.a[1] + (par.b[1] - par.a[1]) * 0.5]
-      : [par.c[0] + par.r, par.c[1]];
-    const m = mkPoint(p[0], p[1], '');
-    m.dslKind = 'spr';
-    m.ctor = { k: 'spr', src: tok, kind: par.kind, t: 0.5, th: 0, pa: par.deps };
+    if (!par) throw new Error('「' + tok + '」不是线段 / 直线 / 圆 / 椭圆，不能放动点');
+    const p0 = sprDefaultPos(par);
+    const m = createDynamicPoint(par, p0, { dslKind: 'spr' });
     return { shapes: [m], out: [m], autoName: [] };
   };
 
@@ -7920,7 +9015,13 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   {
     opts = opts || {};
     const log = [];
-    const stmts = splitStatements(src);
+    let stmts = [];
+    try { stmts = splitStatements(src); }
+    catch (err)
+    {
+      const msg = (err && err.message) || String(err);
+      return { ok: false, errors: [msg], syntax: true, syntaxError: err instanceof SyntaxError, log: log, created: 0 };
+    }
     if (!stmts.length) return { ok: false, errors: ['没有可执行的语句'], log: log, created: 0 };
 
     rebuildIndex();
@@ -7943,6 +9044,9 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if (executed)
     {
       try { layoutMarks(shapes); } catch (_) { }
+      /* 先刷新名字索引，再 render：否则刚被删除的图形仍留在旧索引里，
+         render 里的级联会把它“复活”并算出假交点，孤儿标点也就不会标黄 */
+      rebuildIndex();
       if (!opts.silent)
       {
         pushHistory();
@@ -8171,8 +9275,9 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   let HOVER = null;
   let PANEL_ON = false;
   let vlock = false;
-  let PICK = null;          /* 点选流程状态：{title,hint,need,type,pts[],stage,v,run} */
+  let PICK = null;          /* 点选流程状态：{title,hint,need,min,any,type,pts[],stage,v,run} */
   let SPR_ADD = false;      /* 动点工具：下一次点击在边/圆上放动点 */
+  let selectedLines = [];   /* 角平分线等“选线”流程已选中的边；每次开始/结束/取消都必须清空 */
   let pickField = null;
   let picking = null;
   let lastMarquee = null;
@@ -8363,23 +9468,19 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     b.className = 'tb';
     b.dataset.tool = 'v2pt';
     b.dataset.v2 = 'pt';
-    b.title = '离散点：点击添加一个点（可标注 / 自动吸附）· 悬停可选「动点」';
+    b.title = '离散点：点击添加一个点（可标注 / 自动吸附）· 也可选「动点」';
     b.innerHTML = P(ICON.v2dot) + '<i class="caret"></i>';
-    b.addEventListener('click', e =>
-    {
-      e.stopPropagation();
-      SPR_ADD = false;
-      setTool('v2pt');
-    });
     b.__v2groups = [
       {
         title: t('menu.discrete'), items: [
           {
-            label: t('menu.discrete'), hint: t('menu.discrete.hint'), on: () => tool === 'v2pt',
+            id: 'v2pt.discrete', icon: 'v2dot', name: t('menu.discrete'), hint: t('menu.discrete.hint'),
+            on: () => tool === 'v2pt' && !SPR_ADD,
             run: () => { SPR_ADD = false; setTool('v2pt'); }
           },
           {
-            label: t('menu.spr'), hint: t('menu.spr.hint'),
+            id: 'v2pt.spr', icon: 'v2dot', name: t('menu.spr'), hint: t('menu.spr.hint'),
+            on: () => tool === 'v2pt' && SPR_ADD,
             run: () =>
             {
               SPR_ADD = true;
@@ -8390,121 +9491,51 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
         ]
       }
     ];
-    b.addEventListener('pointerenter', () =>
-    {
-      if (COARSE) return;
-      clearTimeout(dropTimer);
-      dropTimer = setTimeout(() =>
-      {
-        if (dropEl && dropEl.classList.contains('show') && dropAnchor === b) return;
-        openDrop(b, b.__v2groups);
-      }, 170);
-    });
-    b.addEventListener('pointerleave', () =>
-    {
-      if (COARSE) return;
-      clearTimeout(dropTimer);
-      dropTimer = setTimeout(closeDrop, 300);
-    });
+    /* 与直线分组下拉完全同一套展示与判定：主脚本的 #tdrop + wireDropdown（点按开/关、桌面悬停展开） */
+    if (typeof window.__chalkWireDropdown === 'function')
+      window.__chalkWireDropdown(b, b.__v2groups, 'v2pt');
+    else
+      b.addEventListener('click', e => { e.stopPropagation(); SPR_ADD = false; setTool('v2pt'); });
     lineBtn.parentNode.insertBefore(b, lineBtn);
     btnMap['v2pt'] = b;
   }
 
   /* ---------------------------------------------------------
-     14. 工具栏下拉（角度 / 判定 / 三角形）
+     14. 工具栏下拉（角度 / 判定 / 三角形 / 离散点）
+     全部复用主脚本的 #tdrop（与直线分组下拉同一展示函数、同一开合判定）；
+     这里只保留兼容别名，不再维护第二套 #v2Drop 弹层。
      --------------------------------------------------------- */
-  let dropEl = null, dropAnchor = null, dropTimer = 0;
-
-  function ensureDrop()
-  {
-    if (dropEl) return dropEl;
-    dropEl = document.createElement('div');
-    dropEl.id = 'v2Drop';
-    document.body.appendChild(dropEl);
-    dropEl.addEventListener('pointerenter', () => clearTimeout(dropTimer));
-    dropEl.addEventListener('pointerleave', () =>
-    {
-      clearTimeout(dropTimer);
-      dropTimer = setTimeout(closeDrop, 240);
-    });
-    document.addEventListener('pointerdown', e =>
-    {
-      if (!dropEl || !dropEl.classList.contains('show')) return;
-      if (dropEl.contains(e.target)) return;
-      if (e.target === dropAnchor || (e.target.closest && e.target.closest('#v2Drop'))) return;
-      closeDrop();
-    }, true);
-    window.addEventListener('resize', closeDrop);
-    window.addEventListener('scroll', closeDrop, true);
-    document.addEventListener('keydown', e =>
-    {
-      if (e.key === 'Escape')
-      {
-        closeDrop();
-        closeFnList();
-        hideDict();
-      }
-    }, true);
-    return dropEl;
-  }
   function closeDrop()
   {
-    clearTimeout(dropTimer);
-    if (dropEl) dropEl.classList.remove('show');
-    dropAnchor = null;
+    try { if (typeof window.__chalkMenuClose === 'function') window.__chalkMenuClose(); } catch (_) { }
   }
-  function openDrop(anchor, groups)
+  function dropKeyOf(anchor)
   {
-    const el = ensureDrop();
-    el.innerHTML = '';
-    groups.forEach(g =>
-    {
-      if (g.title)
-      {
-        const h = document.createElement('div');
-        h.className = 'v2dtitle';
-        h.textContent = g.title;
-        el.appendChild(h);
-      }
-      (g.items || []).forEach(it =>
-      {
-        const b = document.createElement('button');
-        b.className = 'v2drow' + (it.on && it.on() ? ' on' : '');
-        b.appendChild(document.createTextNode(it.label));
-        if (it.hint)
-        {
-          const sp = document.createElement('span');
-          sp.textContent = it.hint;
-          b.appendChild(sp);
-        }
-        b.addEventListener('click', () =>
-        {
-          closeDrop();
-          try { it.run(); } catch (err) { toast((err && err.message) || String(err)); }
-        });
-        el.appendChild(b);
-      });
-    });
-    dropAnchor = anchor;
-    el.classList.add('show');
-    const r = anchor.getBoundingClientRect();
-    const w = el.offsetWidth, h = el.offsetHeight;
-    let x = r.left, y = r.top - h - 8;
-    if (y < 8) y = r.bottom + 8;
-    x = Math.max(8, Math.min(x, window.innerWidth - w - 8));
-    y = Math.min(y, window.innerHeight - h - 8);
-    el.style.left = Math.round(x) + 'px';
-    el.style.top = Math.round(y) + 'px';
+    if (!anchor) return 'v2';
+    if (anchor.id === 'v2ptBtn' || (anchor.dataset && anchor.dataset.v2 === 'pt')) return 'v2pt';
+    if (anchor.dataset && anchor.dataset.v2 === 'angle') return 'angle';
+    return anchor.id || 'v2';
   }
-  function toggleDrop(anchor, groups)
+  function openDrop(anchor, groups, key)
   {
-    if (dropEl && dropEl.classList.contains('show') && dropAnchor === anchor)
+    if (typeof window.__chalkMenuOpen === 'function') window.__chalkMenuOpen(anchor, groups, key || dropKeyOf(anchor));
+  }
+  function toggleDrop(anchor, groups, key)
+  {
+    const k = key || dropKeyOf(anchor);
+    if (typeof window.__chalkMenuIsOpen === 'function' && window.__chalkMenuIsOpen(k)) { closeDrop(); return; }
+    openDrop(anchor, groups, k);
+  }
+  window.addEventListener('resize', closeDrop);
+  document.addEventListener('keydown', e =>
+  {
+    if (e.key === 'Escape')
     {
       closeDrop();
-      return;
+      closeFnList();
+      hideDict();
     }
-    openDrop(anchor, groups);
-  }
+  }, true);
 
   /* ---------- 选中 / 判定 ---------- */
   function selectedPoints()
@@ -8533,18 +9564,19 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     }
     return out;
   }
-  function pickPts()
+  function pickPts(minN)
   {
+    const min = minN || 3;
     let pts = selectedPoints();
-    if (pts.length < 3 && lastMarquee) pts = ptsInRect(lastMarquee);
-    if (pts.length < 3)
+    if (pts.length < min && lastMarquee) pts = ptsInRect(lastMarquee);
+    if (pts.length < min)
     {
       const all = shapes.filter(isPtShape).map(ptOf);
-      if (all.length >= 3) pts = all;
+      if (all.length >= min) pts = all;
     }
-    if (pts.length < 3)
+    if (pts.length < min)
     {
-      toast('请先选中至少 3 个点（点选或框选），再执行判定');
+      toast('请先选中至少 ' + min + ' 个点（点选或框选），再执行判定');
       return null;
     }
     return pts;
@@ -8582,28 +9614,53 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if (note) toast(note);
   }
 
+  function nameOfPick(o)
+  {
+    if (!o) return '';
+    if (o.vName) return o.vName;
+    if (o.ref && o.ref.type === 'mark') { try { return ensureMarkName(o.ref); } catch (_) { } }
+    if (o.s && o.s.type === 'mark') { try { return ensureMarkName(o.s); } catch (_) { } }
+    if (o.s && isPoly(o.s) && o.vIndex != null)
+    {
+      try { return ensureVertexNames(o.s)[o.vIndex] || ''; } catch (_) { }
+    }
+    return '';
+  }
+  function triPaOfNames(ns)
+  {
+    return uniqIds((ns || []).reduce((acc, n) => acc.concat(depIdsOf(n || '')), []));
+  }
   function doJudge(kind, list)
   {
     const pts = list.map(o => o.pos);
-    if (pts.length < 3) { toast('至少需要 3 个点'); return; }
+    const names = list.map(nameOfPick);
     if (kind === 'inline')
     {
-      if (!isCollinear(pts)) { toast('不共线 ✗'); setHint('不共线 ✗（相差超过 0.9px 即判定不共线）'); return; }
-      addBatch([mkLineAt(pts[0], sub(pts[1], pts[0]), INF_HALF * 0.6, true)], '共线 ✓ · 已生成直线');
+      if (pts.length < 2) { toast('至少需要 2 个点'); return; }
+      if (!isCollinear(pts)) { toast('不共线 ✗'); setHint('不共线 ✗（到首条基线距离超过 1e-6 即判定不共线）'); return; }
+      const s = mkLineAt(pts[0], sub(pts[1], pts[0]), INF_HALF * 0.6, true);
+      if (names[0] && names[1])
+        s.ctor = { k: 'line2', a: names[0], b: names[1], pa: triPaOfNames(names.slice(0, 2)) };
+      addBatch([s], '共线 ✓ · 已生成直线');
     }
     else
     {
+      if (pts.length < 3) { toast('至少需要 3 个点'); return; }
       const cc = concyclicCircle(pts);
-      if (!cc) { toast('不共圆 ✗'); setHint('不共圆 ✗'); return; }
-      addBatch([mkCircle(cc.c, cc.r)], '共圆 ✓ · 已生成圆');
+      if (!cc) { toast('不共圆 ✗'); setHint('不共圆 ✗（任一点到圆心距离与半径相差超过 1e-6 即判定不共圆）'); return; }
+      const s = mkCircle(cc.c, cc.r);
+      if (names.length >= 3)
+        s.ctor = { k: 'tri3', kind: 'circumcircle', names: names.slice(0, 3), pa: triPaOfNames(names) };
+      addBatch([s], '共圆 ✓ · 已生成圆');
     }
   }
   function judge(kind)
   {
+    const min = kind === 'inline' ? 2 : 3;
     startPick({
       title: kind === 'inline' ? '共线判定' : '共圆判定',
-      hint: '在画布上点选 3 个点（会高亮），选好后按 Enter 确认',
-      need: 3, min: 3, type: 'pt',
+      hint: '在画布上点选任意多个点（至少 ' + min + ' 个），选好后按 Enter 确认',
+      need: 3, min: min, any: true, type: 'pt',
       run: list => doJudge(kind, list)
     });
   }
@@ -8616,19 +9673,37 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       toast('需要 3 个顶点');
       return;
     }
-    const V = P[vi < 0 ? 0 : vi];
-    const others = P.filter((q, i) => i !== (vi < 0 ? 0 : vi));
+    const names = list.map(nameOfPick);
+    const vi0 = Math.max(0, Math.min(2, vi < 0 ? 0 : (vi | 0)));
+    const V = P[vi0];
+    const others = P.filter((q, i) => i !== vi0);
     const P1 = others[0], P2 = others[1];
+    const okNames = names.length >= 3 && names[0] && names[1] && names[2];
+    const pa = triPaOfNames(names.slice(0, 3));
     if (kind === 'median')
     {
       const M = midOf(P1, P2);
-      addBatch([mkSeg(V, M), mkPoint(M[0], M[1], '')], '已生成中线（' + (vi + 1) + ' 号顶点）');
+      const Mpt = mkPoint(M[0], M[1], '');
+      const seg = mkSeg(V, M);
+      if (okNames)
+      {
+        Mpt.ctor = { k: 'tri_aux', kind: 'median', names: names.slice(0, 3), vi: vi0, pa: pa };
+        seg.ctor = { k: 'triline', kind: 'median', names: names.slice(0, 3), vi: vi0, pa: pa };
+      }
+      addBatch([seg, Mpt], '已生成中线（' + (vi0 + 1) + ' 号顶点）');
       return;
     }
     if (kind === 'altitude')
     {
       const F = footOnLine(V, P1, P2);
-      addBatch([mkSeg(V, F), mkPoint(F[0], F[1], '')], '已生成高线（' + (vi + 1) + ' 号顶点）');
+      const Fpt = mkPoint(F[0], F[1], '');
+      const seg = mkSeg(V, F);
+      if (okNames)
+      {
+        Fpt.ctor = { k: 'tri_aux', kind: 'altitude', names: names.slice(0, 3), vi: vi0, pa: pa };
+        seg.ctor = { k: 'triline', kind: 'altitude', names: names.slice(0, 3), vi: vi0, pa: pa };
+      }
+      addBatch([seg, Fpt], '已生成高线（' + (vi0 + 1) + ' 号顶点）');
       return;
     }
     if (kind === 'bisector')
@@ -8638,7 +9713,14 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       if (vlen(d) < 1e-6) d = perp(u1);
       const F = lineCross(V, d, P1, sub(P2, P1));
       if (!F) { toast('这个角退化，做不出角平分线'); return; }
-      addBatch([mkSeg(V, F)], '已生成角平分线（' + (vi + 1) + ' 号顶点）');
+      const Fpt = mkPoint(F[0], F[1], '');
+      const seg = mkSeg(V, F);
+      if (okNames)
+      {
+        Fpt.ctor = { k: 'tri_aux', kind: 'bisector', names: names.slice(0, 3), vi: vi0, pa: pa };
+        seg.ctor = { k: 'triline', kind: 'bisector', names: names.slice(0, 3), vi: vi0, pa: pa };
+      }
+      addBatch([seg, Fpt], '已生成角平分线（' + (vi0 + 1) + ' 号顶点）');
     }
   }
   function triTool(kind)
@@ -8662,7 +9744,11 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     else if (kind === 'incenter') { q = incenterOf(A, B, C); lab = 'I'; }
     else { q = circumOf(A, B, C); lab = 'O'; }
     if (!q || !isFinite(q[0]) || !isFinite(q[1])) { toast('三点共线，这个心不存在'); return; }
-    addBatch([mkPoint(q[0], q[1], lab)], '已生成' + ({ centroid: '重心', orthocenter: '垂心', incenter: '内心', circumcenter: '外心' }[kind] || '') + ' ' + lab);
+    const pt = mkPoint(q[0], q[1], lab);
+    const names = list.map(nameOfPick);
+    if (names.length >= 3 && names[0] && names[1] && names[2])
+      pt.ctor = { k: 'tri3', kind: kind, names: names.slice(0, 3), pa: triPaOfNames(names.slice(0, 3)) };
+    addBatch([pt], '已生成' + ({ centroid: '重心', orthocenter: '垂心', incenter: '内心', circumcenter: '外心' }[kind] || '') + ' ' + lab);
   }
   function centerTool(kind)
   {
@@ -8684,20 +9770,28 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       {
         const P = list.map(o => o.pos);
         const A = P[0], B = P[1], C = P[2];
+        const names = list.map(nameOfPick);
+        const okNames = names.length >= 3 && names[0] && names[1] && names[2];
         if (kind === 'incircle')
         {
           const I = incenterOf(A, B, C);
-          addBatch([mkCircle(I, distToLine(I, A, B))], '已生成内切圆');
+          const r = distToLine(I, A, B);
+          if (!(r > 1e-9)) { toast('三角形退化，没有内切圆'); return; }
+          const s = mkCircle(I, r);
+          if (okNames) s.ctor = { k: 'tri3', kind: 'incircle', names: names.slice(0, 3), pa: triPaOfNames(names.slice(0, 3)) };
+          addBatch([s], '已生成内切圆');
           return;
         }
         const O = circumOf(A, B, C);
         if (!O) { toast('三点共线，没有外接圆'); return; }
-        addBatch([mkCircle(O, Math.hypot(A[0] - O[0], A[1] - O[1]))], '已生成外接圆');
+        const s = mkCircle(O, Math.hypot(A[0] - O[0], A[1] - O[1]));
+        if (okNames) s.ctor = { k: 'tri3', kind: 'circumcircle', names: names.slice(0, 3), pa: triPaOfNames(names.slice(0, 3)) };
+        addBatch([s], '已生成外接圆');
       }
     });
   }
 
-  /* 两条相交的直线 / 线段 → 角平分线（两条都做出来） */
+  /* 两条相交的直线 / 线段 / 多边形边 → 角平分线（两条都做出来，并绑定 DAG） */
   function doBisectorTwo(list)
   {
     const s1 = list[0].seg, s2 = list[1].seg;
@@ -8708,16 +9802,24 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       const d1 = sub(s1[1], s1[0]), d2 = sub(s2[1], s2[0]);
       if (Math.abs(d1[0] * d2[1] - d1[1] * d2[0]) < 1e-9) toast('两线平行，没有角平分线');
       else toast('这两条线没有交点');
+      selectedLines.length = 0;
       return;
     }
     const d1 = unit(sub(s1[1], s1[0])), d2 = unit(sub(s2[1], s2[0]));
     let b1 = add(d1, d2), b2 = sub(d1, d2);
     if (vlen(b1) < 1e-6) { b1 = perp(d1); }
     if (vlen(b2) < 1e-6) { b2 = perp(d1); }
-    addBatch([
-      mkLineAt(P, b1, INF_HALF * 0.6, true),
-      mkLineAt(P, b2, INF_HALF * 0.6, true)
-    ], '已作出两条角平分线（互相垂直）');
+    const ta = tokenOfCurvePick(list[0]), tb = tokenOfCurvePick(list[1]);
+    const l1 = mkLineAt(P, b1, INF_HALF * 0.6, true);
+    const l2 = mkLineAt(P, b2, INF_HALF * 0.6, true);
+    if (ta && tb)
+    {
+      const pa = uniqIds(depIdsOf(ta).concat(depIdsOf(tb)));
+      l1.ctor = { k: 'bis2', ca: ta, cb: tb, side: 'plus', pa: pa };
+      l2.ctor = { k: 'bis2', ca: ta, cb: tb, side: 'minus', pa: pa };
+    }
+    selectedLines.length = 0;
+    addBatch([l1, l2], '已作出两条角平分线（互相垂直）');
   }
   function bisectorTwo()
   {
@@ -8741,38 +9843,38 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       b.dataset.v2 = 'angle';
       b.title = '角度调整 / 共线共圆判定 / 三角形工具';
       b.innerHTML = P(ICON['angle']) + '<i class="caret"></i>';
-      b.addEventListener('click', e =>
-      {
-        e.stopPropagation();
-        b.__v2groups = [
-          {
-            title: t('menu.angle'), items: [
-              { label: t('menu.angleAdj'), hint: 'G', on: () => tool === 'angle', run: () => setTool(tool === 'angle' ? 'select' : 'angle') },
-              { label: t('menu.angleBi'), hint: '2', run: () => bisectorTwo() }
-            ]
-          },
-          {
-            title: t('menu.judge'), items: [
-              { label: t('menu.inline'), hint: '3', run: () => judge('inline') },
-              { label: t('menu.incil'), hint: '3', run: () => judge('circle') }
-            ]
-          },
-          {
-            title: t('menu.tri'), items: [
-              { label: t('menu.median'), hint: 'V→L', run: () => triTool('median') },
-              { label: t('menu.altitude'), hint: 'V→L', run: () => triTool('altitude') },
-              { label: t('menu.bisector'), hint: 'V→L', run: () => triTool('bisector') },
-              { label: t('menu.centroid'), hint: '1', run: () => centerTool('centroid') },
-              { label: t('menu.orthocenter'), hint: '1', run: () => centerTool('orthocenter') },
-              { label: t('menu.incenter'), hint: '1', run: () => centerTool('incenter') },
-              { label: t('menu.circumcenter'), hint: '1', run: () => centerTool('circumcenter') },
-              { label: t('menu.incircle'), hint: '1', run: () => triCircleTool('incircle') },
-              { label: t('menu.circumcircle'), hint: '1', run: () => triCircleTool('circumcircle') }
-            ]
-          }
-        ];
-        toggleDrop(b, b.__v2groups);
-      });
+      b.__v2groups = [
+        {
+          title: t('menu.angle'), items: [
+            { id: 'angle.adjust', label: t('menu.angleAdj'), hint: 'G', on: () => tool === 'angle', run: () => setTool(tool === 'angle' ? 'select' : 'angle') },
+            { id: 'angle.bisector', label: t('menu.angleBi'), hint: '2', run: () => bisectorTwo() }
+          ]
+        },
+        {
+          title: t('menu.judge'), items: [
+            { id: 'judge.inline', label: t('menu.inline'), hint: '3', run: () => judge('inline') },
+            { id: 'judge.circle', label: t('menu.incil'), hint: '3', run: () => judge('circle') }
+          ]
+        },
+        {
+          title: t('menu.tri'), items: [
+            { id: 'tri.median', label: t('menu.median'), hint: 'V→L', run: () => triTool('median') },
+            { id: 'tri.altitude', label: t('menu.altitude'), hint: 'V→L', run: () => triTool('altitude') },
+            { id: 'tri.bisector', label: t('menu.bisector'), hint: 'V→L', run: () => triTool('bisector') },
+            { id: 'tri.centroid', label: t('menu.centroid'), hint: '1', run: () => centerTool('centroid') },
+            { id: 'tri.orthocenter', label: t('menu.orthocenter'), hint: '1', run: () => centerTool('orthocenter') },
+            { id: 'tri.incenter', label: t('menu.incenter'), hint: '1', run: () => centerTool('incenter') },
+            { id: 'tri.circumcenter', label: t('menu.circumcenter'), hint: '1', run: () => centerTool('circumcenter') },
+            { id: 'tri.incircle', label: t('menu.incircle'), hint: '1', run: () => triCircleTool('incircle') },
+            { id: 'tri.circumcircle', label: t('menu.circumcircle'), hint: '1', run: () => triCircleTool('circumcircle') }
+          ]
+        }
+      ];
+      /* 与直线分组下拉完全一致：主脚本 #tdrop + wireDropdown 负责展示、定位、悬停与点击判定 */
+      if (typeof window.__chalkWireDropdown === 'function')
+        window.__chalkWireDropdown(b, b.__v2groups, 'angle');
+      else
+        b.addEventListener('click', e => { e.stopPropagation(); toggleDrop(b, b.__v2groups, 'angle'); });
       old.style.display = 'none';
       old.parentNode.insertBefore(b, old.nextSibling);
       btnMap['angle'] = b;
@@ -8780,27 +9882,6 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     /* 旧的独立“三角形”按钮不再需要 */
     const tri = document.querySelector('[data-group="v2-tri"]');
     if (tri) tri.remove();
-    /* 悬停即开（与原工具栏一致），移开自动关闭 */
-    if (b && !b.dataset.v2hover)
-    {
-      b.dataset.v2hover = '1';
-      b.addEventListener('pointerenter', () =>
-      {
-        if (COARSE) return;
-        clearTimeout(dropTimer);
-        dropTimer = setTimeout(() =>
-        {
-          if (dropEl && dropEl.classList.contains('show') && dropAnchor === b) return;
-          if (b.__v2groups) openDrop(b, b.__v2groups);
-        }, 170);
-      });
-      b.addEventListener('pointerleave', () =>
-      {
-        if (COARSE) return;
-        clearTimeout(dropTimer);
-        dropTimer = setTimeout(closeDrop, 300);
-      });
-    }
   }
 
   /* ---------------------------------------------------------
@@ -8837,14 +9918,27 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     const n = s.geom.p.length;
     let names = Array.isArray(s.dslV) ? s.dslV.slice() : [];
     let changed = false;
+    /* 同一次命名循环里，freshLetter 依赖 allNames()（IDX/ALIAS/VPTS）。
+       旧实现直到循环结束才写入 s.dslV，导致每个顶点都拿到同一个字母（AAAA…），
+       多边形边 token 变成 "AA"，边上的动点 / 角度工具都无法识别具体边。
+       现在每取一个名字立刻登记进 VPTS，并排除本图形内已用的名字。 */
+    const seen = new Set();
     for (let i = 0; i < n; i++)
     {
-      if (names[i]) continue;
       const w = ap(s.m, s.geom.p[i][0], s.geom.p[i][1]);
       const near = shapes.find(o => o !== s && o.type === 'mark' && isPtShape(o) && o.dslName &&
         Math.hypot(o.geom.ax - w[0], o.geom.ay - w[1]) < 1.2);
-      names[i] = near ? near.dslName : freshLetter();
-      changed = true;
+      let nm = names[i];
+      if (!nm || seen.has(nm))
+      {
+        nm = (near && !seen.has(near.dslName)) ? near.dslName : freshLetter();
+        while (seen.has(nm) || (IDX.has(nm) && IDX.get(nm) !== s && !(near && nm === near.dslName))) nm = freshLetter();
+        names[i] = nm;
+        changed = true;
+      }
+      seen.add(nm);
+      const cur = VPTS.get(nm);
+      if (!cur || cur.s === s) VPTS.set(nm, { s: s, i: i });
     }
     s.dslV = names;
     if (changed) rebuildIndex();
@@ -8923,6 +10017,17 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   function onPickDown(e)
   {
     if (e.target !== cv) return;
+    /* 移动端防误触：非首指触摸、或已有触摸点时新加入的触摸点全部拦截（仅单指 / 触控笔可操作） */
+    if (e.pointerType === 'touch')
+    {
+      const activeTouch = [...ptrs.values()].some(v => v && v.touch);
+      if (!e.isPrimary || activeTouch)
+      {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+    }
 
     /* 工具栏点选流程优先 */
     if (PICK)
@@ -9051,8 +10156,8 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       if (sn) q = sn;
       else
       {
-        /* 也吸附到已有点 */
-        let bd = 14 / view.k, best = null;
+        /* 也吸附到已有点（吸附半径放大一点，确保靠近就能贴上去） */
+        let bd = 22 / view.k, best = null;
         for (const s of shapes)
         {
           if (!isPtShape(s)) continue;
@@ -9085,29 +10190,16 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   const fSize = $('v2FontSize');
   const fFam = $('v2FontFam');
 
-  /* 原生 select 一按下，textarea 就失焦 → blur 里 commitText 会把格式条
-     整个收起，下拉还没展开就没了（"字号字体点不动"）。这里用一个很短的
-     豁免窗口：从格式条上的 pointerdown 起算，期间的失焦先不提交。 */
-  let fmtPressAt = -1e9;
-  const FMT_GRACE = 360;
-  const inFmt = el => !!(fmtBar && el && (el === fmtBar || fmtBar.contains(el)));
-
-  /* 编辑态原文压淡：重新编辑一段字时，画布上的旧字变淡，避免与编辑框重影 */
-  const DIM_ALPHA = 0.26;
   const _drawText = drawText;
   drawText = function (g, s)
   {
     const x = s.geom.x, y = s.geom.y, size = s.geom.size;
     const b = textBox(s);
-    const dim = !!(typeof editing !== 'undefined' && editing && editing.s === s && !editing.isNew);
-    const a0 = (typeof g.globalAlpha === 'number') ? g.globalAlpha : 1;
-    if (dim) g.globalAlpha = a0 * DIM_ALPHA;
     g.font = size + 'px ' + (s.type === 'mark' ? MARK_FONT : v2FontOf(s));
     g.textBaseline = 'top';
     g.textAlign = 'left';
     g.fillStyle = C(s.style.stroke);
     b.lines.forEach((ln, i) => { if (ln) g.fillText(ln, x, y + i * size * 1.28); });
-    if (dim) g.globalAlpha = a0;
   };
 
   textBox = function (s)
@@ -9130,9 +10222,6 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     const sizePx = s.geom.size * sc;
     const family = v2FontOf(s);
     te.style.font = sizePx + 'px ' + family;
-    /* 注意：font 简写会把 line-height 重置成 normal，必须紧跟一行显式钉回 1.28，
-       否则编辑框的行距和画布文字不一致，重编辑时新字会和老字错位。 */
-    te.style.lineHeight = '1.28';
     const lines = te.value.split('\n');
     ctx.save();
     ctx.font = sizePx + 'px ' + family;
@@ -9141,16 +10230,6 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     ctx.restore();
     te.style.width = Math.max(36, w + 14) + 'px';
     te.style.height = Math.max(sizePx * 1.45, lines.length * (sizePx * 1.28) + 7) + 'px';
-    /* 让编辑框里的字与画布上那行字严格同一位：去掉左右 padding，
-       再把 top 上提 line-height(1.28) 的半行距 0.14em，否则首行会压低约 6px，
-       编辑时"淡掉的旧字"与"编辑框新字"错开，看着像重影。 */
-    te.style.padding = '0';
-    try
-    {
-      const pos = tp(ap(s.m, s.geom.x, s.geom.y));
-      te.style.left = pos[0] + 'px';
-      te.style.top = (pos[1] - sizePx * 0.14) + 'px';
-    } catch (_) { }
     if (typeof txtSymBtn !== 'undefined' && txtSymBtn && txtSymBtn.classList.contains('show'))
     {
       try { placeTextSymBtn(); } catch (_) { }
@@ -9178,9 +10257,6 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   function syncFmt(s)
   {
     if (!s) return;
-    /* 上一段文字临时补进下拉的字号，先撤掉，避免选项越堆越多 */
-    if (fSize.__tmp && fSize.__tmp.parentNode) fSize.__tmp.parentNode.removeChild(fSize.__tmp);
-    fSize.__tmp = null;
     const size = Math.round(s.geom.size || 22);
     let found = false;
     for (const opt of fSize.options) if (+opt.value === size) { fSize.value = String(size); found = true; break; }
@@ -9189,7 +10265,6 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       const o = document.createElement('option');
       o.value = String(size); o.textContent = String(size);
       fSize.appendChild(o);
-      fSize.__tmp = o;
       fSize.value = String(size);
     }
     fFam.value = (s.geom && s.geom.font) || 'sans';
@@ -9210,42 +10285,13 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     const size = +fSize.value || 22;
     const fam = fFam.value || 'sans';
     list.forEach(s => { s.geom.size = size; s.geom.font = fam; });
-    if (editing)
-    {
-      fitEditor();
-      /* 用户已经做出选择：之后的点击回到正常"失焦即提交"节奏 */
-      fmtPressAt = -1e9;
-      const ed = editing;
-      setTimeout(() =>
-      {
-        if (!editing || editing !== ed) return;
-        const ae = document.activeElement;
-        if (ae === te) return;
-        if (ae && fmtBar && fmtBar.contains(ae)) return;  /* 还在下拉里拨号，别抢 */
-        try
-        {
-          te.focus();
-          const n = te.value.length;
-          te.setSelectionRange(n, n);
-        } catch (_) { }
-      }, 90);
-    }
+    if (editing) fitEditor();
     pushHistory();
     render();
     placeFmtBar();
   }
   if (fSize) fSize.addEventListener('change', applyFmt);
   if (fFam) fFam.addEventListener('change', applyFmt);
-  /* 下拉里按键不要漏到画布快捷键；Esc 与正文里一致，都是"放弃这次改字" */
-  if (fmtBar) fmtBar.addEventListener('keydown', e =>
-  {
-    e.stopPropagation();
-    if (e.key === 'Escape')
-    {
-      e.preventDefault();
-      try { cancelText(true); } catch (_) { }
-    }
-  });
 
   const _openTextEditor = openTextEditor;
   openTextEditor = function (s, isNew)
@@ -9253,41 +10299,17 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     _openTextEditor(s, isNew);
     try { showFmt(s); } catch (_) { }
   };
-
-  /* 兜底：编辑框已失焦（焦点停在格式条上）时点了别处，也要收口 */
-  function forceCommit()
-  {
-    if (!editing) return;
-    fmtPressAt = -1e9;
-    commitText();
-  }
-  document.addEventListener('pointerdown', e =>
-  {
-    const tg = e.target;
-    if (inFmt(tg)) { fmtPressAt = Date.now(); return; }
-    if (!editing) { fmtPressAt = -1e9; return; }
-    if (tg === te) return;
-    if (typeof txtSymBtn !== 'undefined' && txtSymBtn && (tg === txtSymBtn || txtSymBtn.contains(tg))) return;
-    if (typeof mathPanel !== 'undefined' && mathPanel && mathPanel.contains(tg)) return;
-    if (document.activeElement === te) return;   /* 交给 textarea 自己的 blur */
-    forceCommit();
-  }, true);
-
   const _commitText = commitText;
   commitText = function ()
   {
-    /* 刚在格式条上按过：这一次失焦是"我想改字号/字体"，别收编辑框 */
-    if (Date.now() - fmtPressAt < FMT_GRACE) return;
     _commitText();
     hideFmt();
-    fmtPressAt = -1e9;
   };
   const _cancelText = cancelText;
   cancelText = function (revert)
   {
     _cancelText(revert);
     hideFmt();
-    fmtPressAt = -1e9;
   };
   window.addEventListener('resize', placeFmtBar);
 
@@ -9706,6 +10728,17 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       }
       rebuildIndex();
     }
+    /* 已有的手绘标点（如离散点工具放置、随后改名的标点）：提交时同样吸附到线 / 圆 / 椭圆 / 多边形边 */
+    if (st && st.s && st.s.type === 'mark' && !st.s.ctor)
+    {
+      try
+      {
+        const before = !!st.s.ctor;
+        bindMarkAuto(st.s);
+        if (!before && st.s.ctor) { rebuildIndex(); try { cascade(false); } catch (_) { } }
+      }
+      catch (_) { }
+    }
     /* 任何标点（离散点 / 动点 / 交点）改名都同步到 DSL 名字 */
     if (st && st.s)
     {
@@ -9747,14 +10780,19 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   const _drawShape = drawShape;
   drawShape = function (g, s)
   {
-    if (s && s.__v2hidden) return;
-    /* 孤儿标点（失去交点）→ 标黄提示 */
+    /* 孤儿标点（失去父图形 / 交点）→ 永远标黄提示，优先级高于隐藏 */
     if (s && s.__v2orphan && s.type === 'mark')
     {
-      const saved = s.style.stroke;
-      try { s.style.stroke = ORPHAN; return _drawShape.apply(null, arguments); }
-      finally { s.style.stroke = saved; }
+      const saved = s.style && s.style.stroke;
+      try
+      {
+        if (s.style) s.style.stroke = ORPHAN;
+        if (s.__v2hidden) delete s.__v2hidden;
+        return _drawShape.apply(null, arguments);
+      }
+      finally { if (s.style) s.style.stroke = saved; }
     }
+    if (s && s.__v2hidden) return;
     return _drawShape.apply(null, arguments);
   };
 
@@ -9763,19 +10801,33 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   {
     const c = s.ctor;
     if (!c) return false;
-    const par = sprParentOf(c.src);
+    let par = null;
+    /* 优先用宿主图形 + 边序号解析：多边形边上的动点永远跟着当前那条边，
+       不再受历史存档里旧 token（例如顶点重名产生的 "AA"）影响 */
+    const host = c.hostId ? shapeById(c.hostId) : (c.sid ? shapeById(c.sid) : null);
+    if (host) { try { par = sprParentFromShape(host, (c.edge != null && c.edge >= 0) ? c.edge : (c.seg != null ? c.seg : -1)); } catch (_) { par = null; } }
+    if (!par && c.src) { try { par = sprParentOf(c.src); } catch (_) { par = null; } }
     if (!par) return false;
+    if (par.token && c.src !== par.token) c.src = par.token;
+    if (par.shapeId) c.hostId = par.shapeId;
+    if (par.kind === 'seg' && par.seg >= 0) c.edge = par.seg;
     if (par.kind === 'seg')
     {
       const d = sub(par.b, par.a);
       const L2 = d[0] * d[0] + d[1] * d[1] || 1;
       let t = ((p[0] - par.a[0]) * d[0] + (p[1] - par.a[1]) * d[1]) / L2;
       c.t = Math.max(0, Math.min(1, t));
+      c.theta = 0; c.th = 0;
     }
     else
     {
-      c.th = Math.atan2(p[1] - par.c[1], p[0] - par.c[0]);
+      /* 椭圆 / 圆：用 atan2((y-cy)/ry, (x-cx)/rx) 的广义形式反推 θ */
+      const cp = conicParamAt({ C: par.C, u: par.u, v: par.v }, p);
+      c.theta = cp.theta; c.th = cp.theta; c.t = 0;
+      if (par.shapeType === 'ellipse') c.kind = 'ellipse'; else c.kind = 'circle';
     }
+    if (par.parentId) c.parentId = par.parentId;
+    syncSprMirror(s, c);
     return true;
   }
   function sprBegin(e, s)
@@ -9825,27 +10877,9 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     schedCascade(true);
   }
 
-  /* 文字缩放：只改大小，绝不改变长宽比（在 app 的 scale 之后纠正） */
-  window.addEventListener('pointermove', e =>
-  {
-    if (mode !== 'scale' || !act || !act.s || act.s.type !== 'text') return;
-    const s = act.s, m0 = act.m0 || [1, 0, 0, 1, 0, 0];
-    let p;
-    try { p = pt(e); } catch (_) { return; }
-    if (!p) return;
-    const anchor0 = act.anchor || [0, 0];
-    const startL = act.startL || anchor0;
-    const l = ap(inv(m0), p[0], p[1]);
-    const dx0 = startL[0] - anchor0[0], dy0 = startL[1] - anchor0[1];
-    let sx = Math.abs(dx0) > 0.5 ? (l[0] - anchor0[0]) / dx0 : 1;
-    let sy = Math.abs(dy0) > 0.5 ? (l[1] - anchor0[1]) / dy0 : 1;
-    const k = Math.max(Math.abs(sx), Math.abs(sy)) || 1;
-    sx = Math.sign(sx || 1) * k; sy = Math.sign(sy || 1) * k;
-    if (Math.abs(sx) < 0.04) { sx = 0.04; sy = 0.04 * Math.sign(sy || 1); }
-    const S = mul(T(anchor0[0], anchor0[1]), mul(Sm(sx, sy), T(-anchor0[0], -anchor0[1])));
-    s.m = mul(m0, S);
-    render();
-  });
+  /* 文字缩放统一由主脚本 mode==='scale' 处理：
+     这里曾追加的覆盖监听会在主脚本之后再次改写 s.m（等比例 max + 符号），
+     导致文字被反向、极快地缩放；现只保留单一数据源，保证 1:1 跟手。 */
 
   /* rAF 节流：一帧最多级联重算一次 */
   let RAF_T = 0, RAF_FORCE = false;
@@ -9887,14 +10921,18 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       : (PICK.hint || '');
     em.textContent = PICK.stage === 1
       ? '顶点'
-      : PICK.pts.length + '/' + PICK.need;
+      : (PICK.any ? (PICK.pts.length + ' 个（至少 ' + (PICK.min || 3) + ' 个）') : (PICK.pts.length + '/' + PICK.need));
     const ok = pickBar.querySelector('.v2pkok');
     ok.disabled = PICK.stage === 1 ? true : PICK.pts.length < (PICK.min || PICK.need);
   }
   function startPick(cfg)
   {
     cancelPick(true);
-    PICK = { title: cfg.title || '点选', hint: cfg.hint || '在画布上点选', need: cfg.need || 3, min: cfg.min || cfg.need || 3, type: cfg.type || 'pt', pts: [], stage: 0, v: -1, run: cfg.run, thenVertex: !!cfg.thenVertex };
+    selectedLines = [];
+    PICK = { title: cfg.title || '点选', hint: cfg.hint || '在画布上点选',
+      need: cfg.need || (cfg.any ? (cfg.min || 3) : 3), min: cfg.min || cfg.need || 3,
+      any: !!cfg.any, type: cfg.type || 'pt', pts: [], stage: 0, v: -1,
+      run: cfg.run, thenVertex: !!cfg.thenVertex };
     try { setTool('select'); } catch (_) { }
     pickBar.classList.add('show');
     pickText();
@@ -9903,9 +10941,10 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   }
   function cancelPick(silent)
   {
-    if (!PICK) return;
+    if (!PICK) { selectedLines = []; return; }
     PICK = null;
     SPR_ADD = false;
+    selectedLines = [];
     pickBar.classList.remove('show');
     if (!silent) { render(); toast('已取消'); }
   }
@@ -9914,9 +10953,10 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if (!PICK) return;
     if (PICK.stage === 0)
     {
-      if (PICK.pts.length < (PICK.min || PICK.need))
+      const min = PICK.min || PICK.need;
+      if (PICK.pts.length < min)
       {
-        toast('还差 ' + ((PICK.min || PICK.need) - PICK.pts.length) + ' 个点');
+        toast('还差 ' + (min - PICK.pts.length) + ' 个点');
         return;
       }
       if (PICK.thenVertex)
@@ -9935,13 +10975,14 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   function finishPick()
   {
     const p = PICK;
-    if (!p) return;
+    if (!p) { selectedLines = []; return; }
     if (p.stage === 1 && p.v < 0)
     {
       toast('请点选一个顶点');
       return;
     }
     PICK = null;
+    selectedLines = [];            /* 结束即清空，绝不残留到下一次“角平分线” */
     pickBar.classList.remove('show');
     render();
     try { p.run(p.pts, p.v); } catch (err) { toast((err && err.message) || String(err)); }
@@ -9950,7 +10991,7 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   /* 命中检测（屏幕 14px 内） */
   function pointCandAt(p)
   {
-    const tol = 14 / view.k;
+    const tol = 22 / view.k;
     let best = null, bd = tol;
     for (const s of shapes)
     {
@@ -9963,7 +11004,8 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       }
       else if (isPoly(s))
       {
-        const nm = Array.isArray(s.dslV) ? s.dslV : [];
+        let nm = [];
+        try { nm = ensureVertexNames(s); } catch (_) { nm = Array.isArray(s.dslV) ? s.dslV : []; }
         s.geom.p.forEach((q0, i) =>
         {
           const q = ap(s.m, q0[0], q0[1]);
@@ -9974,9 +11016,20 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     }
     return best;
   }
+  function curvePickKey(o)
+  {
+    if (!o || !o.s) return '';
+    return (o.edge != null && o.edge >= 0) ? (o.s.id + '#' + o.edge) : o.s.id;
+  }
+  function tokenOfCurvePick(o)
+  {
+    if (!o || !o.s) return '';
+    if (isPoly(o.s) && o.edge != null && o.edge >= 0) return tokenOfEdge(o.s, o.edge);
+    return tokenOfShape(o.s);
+  }
   function curveCandAt(p)
   {
-    const tol = 12 / view.k;
+    const tol = 22 / view.k;
     let best = null, bd = tol;
     for (const s of shapes)
     {
@@ -9984,26 +11037,49 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       if (isConic(s))
       {
         const q = conicNearest(s, p);
-        if (q && q.d < bd) { bd = q.d; best = { s: s, kind: 'circle', pos: q.p }; }
+        if (q && q.d < bd) { bd = q.d; best = { s: s, kind: 'circle', edge: -1, pos: q.p }; }
         continue;
       }
       const segs = segsOf(s);
-      for (const sg of segs)
+      for (let j = 0; j < segs.length; j++)
       {
+        const sg = segs[j];
         const d = distSeg(p, sg[0], sg[1]);
-        if (d < bd) { bd = d; best = { s: s, kind: 'seg', seg: sg, pos: p }; }
+        if (d < bd)
+        {
+          bd = d;
+          best = { s: s, kind: 'seg', seg: sg, edge: isPoly(s) ? j : -1, pos: p };
+        }
       }
     }
     return best;
   }
   function conicNearest(s, p)
   {
+    /* 圆 / 椭圆通用最近点：先按归一化坐标估 θ，再在参数方程上局部细化，确保动点“咬住”椭圆 */
     const c = conicOf(s);
-    const r = Math.min(Math.hypot(c.u[0], c.u[1]), Math.hypot(c.v[0], c.v[1]));
-    const d = Math.hypot(p[0] - c.C[0], p[1] - c.C[1]);
-    if (d < 1e-9) return null;
-    const q = [c.C[0] + (p[0] - c.C[0]) / d * r, c.C[1] + (p[1] - c.C[1]) / d * r];
-    return { d: Math.abs(d - r), p: q };
+    let th = 0;
+    try { const uv = conicUnitMap(c)(p); if (isFinite(uv[0]) && isFinite(uv[1])) th = Math.atan2(uv[1], uv[0]); } catch (_) { }
+    const distAt = t =>
+    {
+      const q = conicPointAtTheta(c, t);
+      return Math.hypot(q[0] - p[0], q[1] - p[1]);
+    };
+    let bestT = th, span = 0.7;
+    for (let round = 0; round < 5; round++)
+    {
+      let bt = bestT, bd = distAt(bestT);
+      const n = 12;
+      for (let i = 0; i <= n; i++)
+      {
+        const t = bestT - span + 2 * span * i / n;
+        const d = distAt(t);
+        if (d < bd) { bd = d; bt = t; }
+      }
+      bestT = bt; span /= 3.2;
+    }
+    const q = conicPointAtTheta(c, bestT);
+    return { d: Math.hypot(q[0] - p[0], q[1] - p[1]), p: q, theta: bestT };
   }
   const sameCand = (a, b) => (a && b) ? (a.s === b.s && a.vIndex === b.vIndex) : (!a && !b);
 
@@ -10025,9 +11101,16 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if (PICK.type === 'curve')
     {
       const c = curveCandAt(p);
-      if (!c) { toast('请点选直线 / 线段 / 圆'); return; }
-      if (PICK.pts.some(o => o.s === c.s)) { toast('这条线已经选过了'); return; }
+      if (!c) { toast('请点选直线 / 线段 / 多边形边 / 圆'); return; }
+      const key = curvePickKey(c);
+      /* 已选检查同时看 selectedLines：同一多边形不同边可分别选中；取消/结束后数组必清空 */
+      if (selectedLines.indexOf(key) >= 0 || PICK.pts.some(o => curvePickKey(o) === key))
+      {
+        toast('这条线已经选过了');
+        return;
+      }
       PICK.pts.push(c);
+      selectedLines.push(key);
     }
     else
     {
@@ -10035,12 +11118,13 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       if (!c) { toast('请点选一个点'); return; }
       const i = PICK.pts.findIndex(o => Math.hypot(o.pos[0] - c.pos[0], o.pos[1] - c.pos[1]) < 2);
       if (i >= 0) PICK.pts.splice(i, 1);
-      else if (PICK.pts.length >= PICK.need) { toast('最多选 ' + PICK.need + ' 个点'); return; }
+      else if (!PICK.any && PICK.pts.length >= PICK.need) { toast('最多选 ' + PICK.need + ' 个点'); return; }
       else PICK.pts.push(c);
     }
     pickText();
     render();
-    if (PICK.pts.length === PICK.need && PICK.type === 'curve') toast('选够了，按 Enter 确认');
+    if (PICK.type === 'curve' && PICK.pts.length === PICK.need) toast('选够了，按 Enter 确认');
+    else if (PICK.pts.length >= (PICK.min || PICK.need)) toast('已选 ' + PICK.pts.length + ' 个，可继续点选，或按 Enter 确认');
   }
 
   function drawParamLayer()
@@ -10137,52 +11221,15 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
       return;
     }
     const s = c.s;
-    let tok = null, ctor = null, pos = null;
-    if (isConic(s))
-    {
-      tok = ensureShapeName(s);
-      const cc = conicOf(s);
-      const r = Math.min(Math.hypot(cc.u[0], cc.u[1]), Math.hypot(cc.v[0], cc.v[1]));
-      const th = Math.atan2(c.pos[1] - cc.C[1], c.pos[0] - cc.C[0]);
-      pos = [cc.C[0] + r * Math.cos(th), cc.C[1] + r * Math.sin(th)];
-      ctor = { k: 'spr', src: tok, kind: 'circle', t: 0.5, th: th, pa: [ensureSid(s)] };
-    }
-    else
-    {
-      const sg = c.seg;
-      const d = sub(sg[1], sg[0]);
-      const L2 = d[0] * d[0] + d[1] * d[1] || 1;
-      let t = ((p[0] - sg[0][0]) * d[0] + (p[1] - sg[0][1]) * d[1]) / L2;
-      t = Math.max(0, Math.min(1, t));
-      pos = [sg[0][0] + d[0] * t, sg[0][1] + d[1] * t];
-      /* 优先用“两个端点的名字”当宿主，这样一定不会跑到母线上 */
-      let a = null, b = null;
-      if (isPoly(s))
-      {
-        const segs = segsOf(s);
-        let i = 0, bd = Infinity;
-        segs.forEach((q, k) =>
-        {
-          const d = Math.hypot(q[0][0] - sg[0][0], q[0][1] - sg[0][1]) +
-            Math.hypot(q[1][0] - sg[1][0], q[1][1] - sg[1][1]);
-          if (d < bd) { bd = d; i = k; }
-        });
-        const nm = ensureVertexNames(s);
-        a = nm[i]; b = nm[(i + 1) % nm.length];
-      }
-      if (a && b && hasPt(a) && hasPt(b))
-      {
-        tok = a + b;
-        ctor = { k: 'spr', src: tok, kind: 'seg', t: t, th: 0, pa: depIdsOf(tok) };
-      }
-      else
-      {
-        tok = tok || ensureShapeName(s);
-        ctor = { k: 'spr', src: tok, kind: 'seg', t: t, th: 0, pa: [ensureSid(s)] };
-      }
-    }
-    /* 吸附：靠近已有点就贴上去（把 t/theta 改成那个点对应的参数） */
-    let snapped = null, bd = 13 / view.k;
+    /* 手绘与 DSL 共用同一套宿主解析：直线/线段/多边形具体边/圆/椭圆 */
+    let par = null;
+    if (isConic(s)) par = sprParentFromShape(s, -1);
+    else if (isPoly(s)) par = sprParentFromShape(s, c.edge == null ? 0 : c.edge);
+    else par = sprParentFromShape(s, -1);
+    if (!par) { toast('请在直线 / 线段 / 多边形边 / 圆 / 椭圆上点击'); return; }
+    let pos = c.pos ? [c.pos[0], c.pos[1]] : sprParamForPar(par, p).point;
+    /* 吸附：靠近已有点就贴上去（把 t / θ 改成那个点对应的参数）；半径放大以确保好吸 */
+    let snapped = null, bd = 24 / view.k;
     for (const o of shapes)
     {
       if (o.type !== 'mark' || o.__v2hidden) continue;
@@ -10193,28 +11240,12 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     if (snapped)
     {
       const q = ptOf(snapped);
-      if (ctor.kind === 'seg')
-      {
-        const par = sprParentOf(ctor.src);
-        if (par && par.kind === 'seg')
-        {
-          const d = sub(par.b, par.a);
-          const L2 = d[0] * d[0] + d[1] * d[1] || 1;
-          ctor.t = Math.max(0, Math.min(1, ((q[0] - par.a[0]) * d[0] + (q[1] - par.a[1]) * d[1]) / L2));
-        }
-      }
-      else
-      {
-        const par = sprParentOf(ctor.src);
-        if (par && par.kind === 'circle') ctor.th = Math.atan2(q[1] - par.c[1], q[0] - par.c[0]);
-      }
+      const qp = sprParamForPar(par, q);
+      if (qp) pos = qp.point;
     }
-
     const nm = freshLetter();
-    const mark = mkPoint(pos[0], pos[1], nm);
-    mark.dslKind = 'spr';
-    mark.ctor = ctor;
-    mark.dslName = nm;
+    /* 统一创建：自动生成 parentId、参数 t/theta，并绑定到 DAG，刷新/切页后完整恢复 */
+    const mark = createDynamicPoint(par, pos, { label: nm, name: nm, dslKind: 'spr' });
     shapes.push(mark);
     try { layoutMarks(shapes); } catch (_) { }
     rebuildIndex();
@@ -10329,6 +11360,61 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     catch (_) { }
   }
 
+  /* 多边形具体边：世界坐标 + 顶点名 + DSL 边 token（角度 / 动点 / 点选共用） */
+  function polyEdgesPublic(s)
+  {
+    if (!isPoly(s)) return [];
+    const nm = ensureVertexNames(s);
+    const n = s.geom.p.length, out = [];
+    for (let i = 0; i < n; i++)
+    {
+      const a = ap(s.m, s.geom.p[i][0], s.geom.p[i][1]);
+      const q = s.geom.p[(i + 1) % n];
+      const b = ap(s.m, q[0], q[1]);
+      out.push({
+        index: i, i: i, a: a, b: b, p0: a, p1: b,
+        names: [nm[i], nm[(i + 1) % n]],
+        token: nm[i] + nm[(i + 1) % n]
+      });
+    }
+    return out;
+  }
+  window.__v2PolyEdges = polyEdgesPublic;
+
+  /* 画布加载 / 历史回放 / 删除父图形后统一“水合”：
+     清掉运行时标志 → 重建索引 → 重新绑定 → 全量重算 DAG（动点参数完整恢复）。 */
+  function hydrateRuntime()
+  {
+    for (const s of shapes)
+    {
+      if (!s || typeof s !== 'object') continue;
+      ensureSid(s);
+      delete s.__psig; delete s.__last; delete s.__v2hidden; delete s.__v2orphan;
+      delete s.__v2scan; delete s.__dup; delete s.__v2canvas; delete s.__v2free;
+      if ((s.type === 'tri' || s.type === 'quad') && typeof window.__chalkAttachPoly === 'function')
+      {
+        try { window.__chalkAttachPoly(s); } catch (_) { }
+      }
+      if (s.type === 'mark' && s.ctor && (s.ctor.k === 'spr' || s.ctor.k === 'curpt'))
+      {
+        if (s.ctor.k === 'spr')
+        {
+          if (s.ctor.th == null && s.ctor.theta != null) s.ctor.th = s.ctor.theta;
+          if (s.ctor.theta == null && s.ctor.th != null) s.ctor.theta = s.ctor.th;
+          if (!s.ctor.parentId) s.ctor.parentId = s.parentId || (s.ctor.kind === 'seg' ? ('seg:' + s.ctor.src) : ('virt:' + s.ctor.src));
+        }
+        syncSprMirror(s, s.ctor);
+      }
+    }
+    rebuildIndex();
+    VCACHE = new Map();
+    try { scanBindings(); } catch (_) { }
+    try { cascade(true); } catch (_) { }
+    try { scanBindings(); } catch (_) { }
+    rebuildIndex();
+  }
+  window.__v2Hydrate = hydrateRuntime;
+
   window.ChalkDSL =
   {
     version: '2.1',
@@ -10349,7 +11435,19 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     tokenOfPoint: tokenOfPoint,
     tokenOfShape: tokenOfShape,
     tokenOfEdge: tokenOfEdge,
+    getEdges: polyEdgesPublic,
+    segsOf: segsOf,
     pickAt: pickAt,
+    /* —— 动点 / 语法 / 拓扑辅助 —— */
+    createDynamicPoint: createDynamicPoint,
+    sprParentOf: sprParentOf,
+    conicParamAt: conicParamAt,
+    conicPointAtTheta: conicPointAtTheta,
+    isCollinear: isCollinear,
+    concyclicCircle: concyclicCircle,
+    splitStatements: splitStatements,
+    hydrate: hydrateRuntime,
+    selectedLines: () => selectedLines.slice(),
     /* —— 参数化引擎 —— */
     cascade: cascade,
     rebuildIndex: rebuildIndex,
@@ -10367,14 +11465,29 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
     scanBindings: scanBindings,
     updateIntersectionMarks: updateIntersectionMarks,
     recomputeFrom: id => updateIntersectionMarks(id),
-    sprPoints: () => sprPoints().map(s => ({ name: s.dslName || '', t: s.ctor.t, th: s.ctor.th, parent: s.ctor.src })),
+    sprPoints: () => sprPoints().map(s => ({
+      name: s.dslName || '', t: s.ctor.t, th: s.ctor.th, theta: s.ctor.theta,
+      parentId: s.ctor.parentId || s.parentId || '', parent: s.ctor.src, kind: s.ctor.kind
+    })),
     setSprT: (name, t) =>
     {
       const s = IDX.get(name) || ALIAS.get(name);
       if (!s || !isSprPoint(s)) return false;
-      s.ctor.t = Math.max(0, Math.min(1, t));
-      s.ctor.th = t * Math.PI * 2;
-      recomputeNode(s);
+      let par = null;
+      try { par = sprParentOf(s.ctor.src); } catch (_) { par = null; }
+      if (par && par.kind === 'conic')
+      {
+        /* 圆 / 椭圆：参数 t∈[0,1] 映射到一周 θ∈[0,2π) */
+        const th = Number(t) * Math.PI * 2;
+        s.ctor.theta = th; s.ctor.th = th; s.ctor.t = 0;
+      }
+      else
+      {
+        s.ctor.t = Math.max(0, Math.min(1, Number(t) || 0));
+        s.ctor.theta = 0; s.ctor.th = 0;
+      }
+      syncSprMirror(s, s.ctor);
+      recomputeNode(s, true);
       cascade(true);
       render();
       return true;
