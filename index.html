@@ -322,6 +322,55 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #home .hfile.show{display:flex}
 @media (max-width:560px){ #home .hfile{display:none!important} }
+/* 手机端画布库：单列纵向滚动列表（左缩略图 / 右名称与画布数量） */
+@media (max-width:720px), (pointer:coarse) and (max-height:500px){
+  #hgrid{
+    grid-template-columns:minmax(0,1fr);
+    grid-auto-rows:max-content;
+    gap:10px;
+  }
+  .lcard{
+    display:flex;
+    align-items:stretch;
+    min-width:0;
+    min-height:96px;
+    border-radius:14px;
+  }
+  .lcard img{
+    flex:0 0 128px;
+    width:128px;
+    height:auto;
+    min-height:96px;
+    aspect-ratio:auto;
+    align-self:stretch;
+    object-fit:contain;
+    border-right:1px solid var(--line);
+  }
+  .lcard .lmeta{
+    flex:1 1 auto;
+    min-width:0;
+    justify-content:center;
+    gap:4px;
+    padding:10px 48px 10px 14px;
+  }
+  .lcard .lname{
+    font-size:14px;
+    line-height:1.35;
+  }
+  .lcard .lsub{
+    font-size:11.5px;
+    line-height:1.35;
+  }
+  .lcard .lmore{
+    top:50%;
+    right:10px;
+    width:30px;
+    height:30px;
+    font-size:17px;
+    transform:translateY(-50%);
+  }
+  .lcard:active{transform:scale(.992)}
+}
 #fHint{margin-left:0}
 #settings{max-height:calc(100% - 20px);overflow-y:auto}
 #settings .chip:disabled{opacity:.42;cursor:default}
@@ -353,12 +402,197 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 #eraseBar .chip{flex:0 0 auto;width:48px;height:30px;border-radius:9px;background:var(--press);border:0;color:var(--ink);
   font:inherit;font-size:12px;cursor:pointer}
 #eraseBar .chip.on{background:var(--ink);color:var(--bg);font-weight:600}
+
+/* ===== 设置：独立一页（滑动面板 + 内部滚动） ===== */
+#settings{position:fixed;inset:0;left:0;right:0;top:0;bottom:0;width:auto;max-height:none;padding:0;border-radius:0;
+  background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:hidden;
+  z-index:150;display:block;visibility:hidden;pointer-events:none;
+  transition:visibility 0s linear .38s}
+#settings.show{display:block;visibility:visible;pointer-events:auto;transition-delay:0s}
+#settings .setMask{position:absolute;inset:0;background:rgba(15,15,20,.38);opacity:0;
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+  transition:opacity .32s ease}
+#settings.show .setMask{opacity:1}
+#settings .setSheet{position:absolute;left:50%;bottom:0;width:min(560px,100%);height:auto;
+  max-height:min(92vh,840px);max-height:min(92dvh,840px);display:flex;flex-direction:column;
+  border-radius:22px 22px 0 0;background:var(--panel-bg);color:var(--ink);
+  box-shadow:0 -10px 60px rgba(0,0,0,.28), 0 0 0 1px var(--line);
+  -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);
+  transform:translate(-50%,104%);transition:transform .38s cubic-bezier(.22,.92,.28,1);
+  will-change:transform;overflow:hidden}
+#settings.show .setSheet{transform:translate(-50%,0)}
+#settings .setGrip{flex:0 0 auto;height:20px;display:flex;align-items:center;justify-content:center;padding-top:4px;touch-action:none;cursor:grab}
+#settings .setGrip i{display:block;width:40px;height:4.5px;border-radius:99px;background:var(--line)}
+#settings .setHead{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:4px 18px 12px;border-bottom:1px solid var(--line);
+  touch-action:none;cursor:grab}
+#settings .setHeadTxt{min-width:0}
+#settings .setHead h3{margin:0;font-size:18px;font-weight:650;letter-spacing:.01em;line-height:1.25}
+#settings .setHead p{margin:3px 0 0;font-size:11.5px;color:var(--muted);letter-spacing:.01em;line-height:1.35}
+#settings .setClose{flex:0 0 auto;margin-left:auto;width:34px;height:34px;border:0;border-radius:50%;padding:0;
+  background:var(--press);color:var(--ink);font:inherit;font-size:21px;line-height:1;cursor:pointer;display:grid;place-items:center;
+  transition:transform .12s,background .12s}
+#settings .setClose:hover{background:var(--line)}
+#settings .setClose:active{transform:scale(.92)}
+#settings .setScroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;scrollbar-width:thin;padding:14px 16px calc(26px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:12px}
+#settings .setCard{flex:0 0 auto;background:var(--bg);border-radius:16px;padding:14px 14px 15px;
+  box-shadow:inset 0 0 0 1px var(--line)}
+#settings .setCard h4{margin:0 0 10px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.055em;line-height:1.3}
+#settings .setCardTitle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+#settings .setCardTitle h4{margin:0}
+#settings .setCard .row{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+#settings .setCard .row:last-child{margin-bottom:0}
+#settings .setCard .chip{height:36px;border-radius:10px;font-size:13px}
+#settings .setCard .bgsw{height:38px;border-radius:10px}
+#settings .setCard .bgcell span{font-size:10.5px}
+#settings .setCard .hint{font-size:11.5px;line-height:1.5}
+#settings #inkSw{width:24px;height:24px;flex:0 0 auto;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(128,128,128,.35)}
+#settings .setTag{flex:0 0 auto;font-size:11px;font-weight:600;color:var(--hl);padding:3px 9px;border-radius:99px;
+  background:rgba(47,107,255,.10);letter-spacing:.02em}
+#settings .setVal{flex:0 0 auto;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;padding:3px 10px;
+  border-radius:99px;background:var(--press);color:var(--ink);letter-spacing:.01em}
+#settings .setHint{margin:10px 0 0;font-size:11.5px;line-height:1.55;color:var(--muted)}
+#settings .setHint.warn{color:#c77d12}
+#settings .setHint.danger{color:#d9434a}
+#settings .setCap{margin:8px 0 0;font-size:11px;color:var(--muted);letter-spacing:.01em;font-variant-numeric:tabular-nums}
+html[data-theme-dark] #settings .setHint.warn,html.aur #settings .setHint.warn{color:#f0b04a}
+
+/* 输入模式 */
+#settings .imGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#settings .imOpt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:11px 12px 10px;
+  border:0;border-radius:13px;background:var(--press);color:var(--ink);text-align:left;font:inherit;cursor:pointer;
+  box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .15s,background .15s,transform .1s;
+  -webkit-tap-highlight-color:transparent}
+#settings .imOpt:hover{box-shadow:inset 0 0 0 1.5px var(--line)}
+#settings .imOpt:active{transform:scale(.985)}
+#settings .imOpt b{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;line-height:1.3}
+#settings .imOpt b::before{content:'';flex:0 0 auto;width:8px;height:8px;border-radius:50%;
+  box-shadow:inset 0 0 0 1.5px var(--muted);background:transparent;transition:background .15s,box-shadow .15s}
+#settings .imOpt em{font-style:normal;font-size:10.5px;line-height:1.4;color:var(--muted);letter-spacing:.01em}
+#settings .imOpt.on{background:var(--bg);box-shadow:inset 0 0 0 1.8px var(--hl), 0 4px 14px rgba(47,107,255,.10)}
+#settings .imOpt.on b::before{background:var(--hl);box-shadow:inset 0 0 0 1.5px var(--hl), 0 0 0 3px rgba(47,107,255,.18)}
+#settings .imOpt.on em{color:var(--ink);opacity:.72}
+
+/* 触摸面积阈值可视化 */
+#settings .ttVizBox{position:relative;margin:2px 0 10px}
+#settings #ttViz{display:block;width:100%;height:auto;color:var(--ink);overflow:visible}
+#settings .ttPad{stroke:var(--line);stroke-width:1}
+#settings #ttPalmRing{fill:rgba(229,72,77,.065);stroke:rgba(229,72,77,.42);stroke-width:1.3;stroke-dasharray:3 3}
+#settings #ttThumbRing{fill:rgba(23,166,115,.13);stroke:rgba(23,166,115,.78);stroke-width:1.5;
+  transition:fill .18s,stroke .18s}
+#settings #ttFingerRing{fill:rgba(47,107,255,.13);stroke:var(--hl);stroke-width:1.2;stroke-opacity:.85}
+#settings #ttBoundG{transform-origin:0 0}
+#settings .ttBound{fill:rgba(47,107,255,.07);stroke:var(--hl);stroke-width:1.9;stroke-dasharray:5 4;
+  transition:stroke .18s,fill .18s}
+#settings .ttPulse{fill:none;stroke:var(--hl);stroke-width:1.4;opacity:0;transform-box:fill-box;transform-origin:center;
+  animation:ttPulse 2.6s ease-out infinite;transition:stroke .18s}
+@keyframes ttPulse{0%{opacity:.45;transform:scale(.94)}70%{opacity:0;transform:scale(1.12)}100%{opacity:0;transform:scale(1.12)}}
+#settings #ttViz.warn .ttBound{stroke:#e0982c;fill:rgba(224,152,44,.07)}
+#settings #ttViz.warn .ttPulse{stroke:#e0982c}
+#settings #ttViz.danger .ttBound{stroke:#e5484d;fill:rgba(229,72,77,.07)}
+#settings #ttViz.danger .ttPulse{stroke:#e5484d}
+#settings #ttViz.tight #ttThumbRing{fill:rgba(229,72,77,.10);stroke:#e5484d}
+#settings .ttLegend{display:flex;flex-wrap:wrap;justify-content:center;gap:5px 12px;margin-top:2px}
+#settings .ttLg{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--muted);letter-spacing:.01em;white-space:nowrap}
+#settings .ttLg i{display:block;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.4px currentColor}
+#settings .cmFinger{color:var(--hl)}
+#settings .cmThumb{color:#17a673}
+#settings .cmPalm{color:#e5484d}
+#settings .ttLg.cmFinger,#settings .ttLg.cmThumb,#settings .ttLg.cmPalm{color:var(--muted)}
+#settings .ttLg.cmFinger i{color:var(--hl);background:rgba(47,107,255,.15)}
+#settings .ttLg.cmThumb i{color:#17a673;background:rgba(23,166,115,.18)}
+#settings .ttLg.cmPalm i{color:#e5484d;background:rgba(229,72,77,.12)}
+#settings .ttLg.bad{color:#d9434a;font-weight:600}
+#settings .ttLg.bad i{color:#e5484d;background:rgba(229,72,77,.16)}
+
+#settings .ttRangeWrap{padding:0 2px}
+#settings #ttRange{--p:38.9%;-webkit-appearance:none;appearance:none;display:block;width:100%;height:32px;margin:0;
+  background:transparent;cursor:pointer;outline:0;-webkit-tap-highlight-color:transparent}
+#settings #ttRange::-webkit-slider-runnable-track{height:8px;border-radius:99px;
+  background:linear-gradient(90deg,var(--hl) 0,var(--hl) var(--p),var(--line) var(--p),var(--line) 100%)}
+#settings #ttRange::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-9px;
+  border:0;border-radius:50%;background:var(--panel-bg);
+  box-shadow:0 0 0 2px var(--hl),0 3px 10px rgba(0,0,0,.20);cursor:grab;transition:transform .12s,box-shadow .12s}
+#settings #ttRange:active::-webkit-slider-thumb{transform:scale(1.12);cursor:grabbing}
+#settings #ttRange:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--hl),0 0 0 6px rgba(47,107,255,.20)}
+#settings #ttRange::-moz-range-track{height:8px;border-radius:99px;background:var(--line)}
+#settings #ttRange::-moz-range-progress{height:8px;border-radius:99px;background:var(--hl)}
+#settings #ttRange::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:var(--panel-bg);
+  box-shadow:0 0 0 2px var(--hl),0 3px 10px rgba(0,0,0,.20);cursor:grab}
+#settings .ttTicks{position:relative;height:15px;margin:0 1px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+#settings .ttTicks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+#settings .ttTicks span:first-child{transform:none}
+#settings .ttTicks span:last-child{transform:translateX(-100%)}
+
+@media (max-width:560px){
+  #settings .setSheet{width:100%;border-radius:20px 20px 0 0;max-height:94vh;max-height:94dvh}
+  #settings .setScroll{padding-left:12px;padding-right:12px}
+  #settings .setCard{padding:13px 12px 14px;border-radius:15px}
+  #settings .imOpt{padding:10px 10px 9px}
+  #settings .setHead{padding-left:16px;padding-right:14px}
+}
+@media (max-height:520px){
+  #settings .setHead p{display:none}
+  #settings .setScroll{padding-top:10px}
+}
 </style>
 </head>
 <body data-page-node-id="c4wTWMAgEo3vL7BlnWBQJ0">
 <div data-page-node-id="LynCMfpdL3dQMUGslkPwO2" id="app">
   <div data-page-node-id="LXZMpkDktovc5xUMZzrcp7" id="bar">
     <div id="auroraGhost" aria-hidden="true"></div>
+    <svg id="auroraLiquid" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="aurLqGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#2a55d4"/>
+          <stop offset=".48" stop-color="#0b7f5a"/>
+          <stop offset="1" stop-color="#7a35d0"/>
+        </linearGradient>
+        <linearGradient id="aurLqFlow" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
+          <stop offset="0" stop-color="#2a55d4"/>
+          <stop offset=".34" stop-color="#1b6fc4"/>
+          <stop offset=".58" stop-color="#0b8a66"/>
+          <stop offset=".82" stop-color="#5b46c8"/>
+          <stop offset="1" stop-color="#7a35d0"/>
+        </linearGradient>
+        <linearGradient id="aurLqGloss" x1="0" y1="0" x2=".9" y2="1">
+          <stop offset="0" stop-color="#ffffff" stop-opacity=".34"/>
+          <stop offset=".36" stop-color="#ffffff" stop-opacity=".12"/>
+          <stop offset=".64" stop-color="#ffffff" stop-opacity="0"/>
+          <stop offset="1" stop-color="#ffffff" stop-opacity=".07"/>
+        </linearGradient>
+        <radialGradient id="aurLqHalo">
+          <stop offset="0" stop-color="#6f9bff" stop-opacity=".45"/>
+          <stop offset=".5" stop-color="#6e7dff" stop-opacity=".18"/>
+          <stop offset="1" stop-color="#a259e6" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="aurLqBlur" x="-60%" y="-90%" width="220%" height="280%" color-interpolation-filters="sRGB">
+          <feGaussianBlur stdDeviation="5.5"/>
+        </filter>
+        <path id="aurLqFluidPath" d=""/>
+      </defs>
+      <g id="aurLqHalo" opacity="0"><ellipse id="aurLqHaloEl" cx="0" cy="0" rx="10" ry="10" fill="url(#aurLqHalo)"/></g>
+      <g id="aurLqOld" opacity="0">
+        <g id="aurLqOldShape">
+          <rect id="aurLqOldRect" x="-19" y="-19" width="38" height="38" rx="10" fill="url(#aurLqGrad)"/>
+          <rect id="aurLqOldGloss" x="-19" y="-19" width="38" height="38" rx="10" fill="url(#aurLqGloss)"/>
+        </g>
+      </g>
+      <g id="aurLqNew" opacity="0">
+        <g id="aurLqNewShape">
+          <rect id="aurLqNewRect" x="-19" y="-19" width="38" height="38" rx="10" fill="url(#aurLqGrad)"/>
+          <rect id="aurLqNewGloss" x="-19" y="-19" width="38" height="38" rx="10" fill="url(#aurLqGloss)"/>
+        </g>
+      </g>
+      <g id="aurLqGlow" opacity="0" filter="url(#aurLqBlur)">
+        <use href="#aurLqFluidPath" fill="url(#aurLqFlow)"/>
+      </g>
+      <g id="aurLqFluid" opacity="0">
+        <use href="#aurLqFluidPath" fill="url(#aurLqFlow)"/>
+        <use href="#aurLqFluidPath" fill="url(#aurLqGloss)"/>
+      </g>
+    </svg>
     <div data-page-node-id="tjGYg7ioZKOi3oa9tRMOTd" id="tools"></div>
     <div data-page-node-id="0KfhZ6Hnv7VeTiTxoYQiLN" id="acts"></div>
   </div>
@@ -366,44 +600,141 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
     <canvas data-page-node-id="PPowmICVQWIwihmDq9usD2" id="cv"></canvas>
     <div data-page-node-id="QGDF6Phuf5EbKc4e8ls9v9" id="empty"><span data-page-node-id="HFVpTzMc1R1uvSwysaoHV9"><!--pnid:2T58dQPEpDDepnGwaJPyqW-->选择一个工具开始画</span><em data-page-node-id="O4IwRY8UNq2OqfJJhIdStb"><!--pnid:FAqXMVtOFgBI6HPQrep43U-->双指捏合 / 滚轮缩放画布 · 手形按钮拖动画布</em></div>
     <textarea data-page-node-id="f61Z9gOtkRZFZxntYj1mPG" id="textEdit" rows="1" spellcheck="false"></textarea>
-    <div data-page-node-id="8toteEXwptddQYG1vhN52b" id="settings">
-      <h4 data-page-node-id="tHxv9zXiwIu2Mca87AYk2t"><!--pnid:oqXmUQuZmSLckujzlmnCZy-->按钮大小</h4>
-      <div data-page-node-id="CSfzVyFB6dn1edTOEQ56J4" class="row" id="setSize">
-        <button data-page-node-id="gpdPD5geAxcsOZjEeYqtwo" class="chip" data-sz="s"><!--pnid:U0r3BBs1eefPOlsyEzaUhe-->小</button>
-        <button data-page-node-id="690tFCTVxgH3jgklmcsWBC" class="chip" data-sz="m"><!--pnid:YBrpuRDQpctPyJd0wtGbGk-->中</button>
-        <button data-page-node-id="S9iudMjPiAakE4whHFxk6t" class="chip" data-sz="l"><!--pnid:8JHLNqb9uANDB9XqX4Dctw-->大</button>
-      </div>
-      <h4 data-page-node-id="9hRcDpP5CZDwThtZP6uzRW"><!--pnid:6z0FkefryA5tPO4YvB1OUR-->页面背景</h4>
-      <div data-page-node-id="AeOm8EHAgBitJpbnlGdDiO" class="row bgrow" id="setBg">
-        <div data-page-node-id="Rw5EOq5yrIGKEvS9LbEDbj" class="bgcell"><button data-page-node-id="wimzQJk69NCOs1NnD33ewN" class="bgsw" data-bg="white" title="白底" style="background:#ffffff"></button><span data-page-node-id="arEl0PjPtk4MwqVK2EqtqK"><!--pnid:18IAvof1WlsWzZOfl86xAC-->白</span></div>
-        <div data-page-node-id="iPiRkHavlKJcoFdOJVZCe6" class="bgcell"><button data-page-node-id="08PUPPIctfow5Y6rq2YNuC" class="bgsw" data-bg="dark" title="黑底" style="background:#141416"></button><span data-page-node-id="rnyGMz6zYLZF1Z2gMAE2MO"><!--pnid:CPuvk8UuWHKF3SHr5kQa0y-->黑</span></div>
-        <div data-page-node-id="K7LaFgHPbZHbd3mR2suOFp" class="bgcell"><button data-page-node-id="42GylPIO9Msi3TYs3TjXht" class="bgsw" data-bg="dots" title="白底点阵" style="background:#fff; background-image:radial-gradient(rgba(0,0,0,.22) 1px,transparent 1px); background-size:7px 7px; background-position:3px 3px"></button><span data-page-node-id="DZV340c19sZPazHPWfBUlT"><!--pnid:ljImWUn29mv2n97Q1XqiMJ-->白点</span></div>
-        <div data-page-node-id="GkZODHVQdC0Vlfj1xqqTxD" class="bgcell"><button data-page-node-id="21abTLZmYlWLm0sCozKBUd" class="bgsw" data-bg="darkdots" title="黑底点阵" style="background:#141416; background-image:radial-gradient(rgba(255,255,255,.3) 1px,transparent 1px); background-size:7px 7px; background-position:3px 3px"></button><span data-page-node-id="Y6ARAJUbvcJTbtpFXMXoBA"><!--pnid:i60cEssVuwPm2ijFC6mTEr-->黑点</span></div>
-        <div data-page-node-id="soT2zJz9REiZfcYqGUBmi7" class="bgcell"><button data-page-node-id="39VlDeLICuxLDAzTaLAbWg" class="bgsw" data-bg="board" title="绿色黑板" style="background:#2f5d4f"></button><span data-page-node-id="N8R2mjPgcJhiZT8azmlbwP"><!--pnid:JKR9eEKz5MR5zqNYPZDiRT-->绿板</span></div>
-      </div>
-      <h4 data-page-node-id="j914nebNnZBIEI0twNSIwW"><!--pnid:0OjPoqg4t9AN4Xml5H8xTi-->画布类型</h4>
-      <div data-page-node-id="fhdvXsWD40L8zgoQx6n9kc" class="row" id="setPage">
-        <button data-page-node-id="PnUZrEJqQjZjef1nRyZiEq" class="chip" data-bt="0"><!--pnid:PNtxKdSa0A4DkTDBdpg73m-->无限画布</button>
-        <button data-page-node-id="A1cZDA5KmCX1ODoMduCgrO" class="chip" data-bt="1"><!--pnid:wM47tPCFg2SehYzdulKnZn-->有限画布</button>
-      </div>
-      <h4 data-page-node-id="AiA7TAjuy4kzC9RSsWRqvU"><!--pnid:uvn0u8GDeDXKPrtLqDNN45-->图形默认颜色</h4>
-      <div data-page-node-id="cIg7aR2qDwh8M2bIot0PfT" class="row">
-        <span data-page-node-id="8PJ8BscmHqgbBjtxmfjZjd" id="inkSw"></span>
-        <span data-page-node-id="Vuh4PaP4BxKMYYZsJSdjci" class="hint" id="inkHint"><!--pnid:ClROQ3DfITxQGN4rs5FimF-->随背景自动调整</span>
-      </div>
-      <h4 data-page-node-id="IxY8EOhWwgFOKqDHK69bKZ"><!--pnid:NKZLyYER7jXPhtp9Xv2joE-->画布库文件</h4>
-      <div data-page-node-id="AbZFf0mcdZYCvBtpdegSvA" class="row">
-        <button data-page-node-id="fqjnpSMc6ZccQFWtBJnvca" class="chip" id="fSave"><!--pnid:wBbLt6arCT9hqlxI7ZDnyE-->存为文件</button>
-        <button data-page-node-id="9sMFbtgL5ueQEKrBDDEJhD" class="chip" id="fOpen"><!--pnid:bNylwMKcZxhGNoWFrGJIOf-->载入文件</button>
-      </div>
-      <div data-page-node-id="pz4I9DwSO5BTeVKVMqNo89" class="row">
-        <button data-page-node-id="G3ImgbXFbFtHHJnsM3pOkC" class="chip" id="fBind"><!--pnid:sOMHebvGYNCu1bxBtS3R5g-->绑定文件…</button>
-        <button data-page-node-id="5mhVlzaxiqK4xiY3GerOKE" class="chip" id="fOnly"><!--pnid:oDrGdXv0g6XhtxeN1Oz0jZ-->只存文件</button>
-      </div>
-      <div data-page-node-id="Rxv8h8JJlHIBp8tGHt2pUD" class="row"><span data-page-node-id="HuPGEQSz5hCsWpKp69fqzL" class="hint" id="fHint" style="margin-left:0"><!--pnid:w9IgZj0qbbBJYSySQyfshh-->目前只存在本机存储</span></div>
-      <div data-page-node-id="3vRpKvstcKqcfGSTsM3luf" class="row">
-        <button data-page-node-id="b8sfdkhs1nZDY8Wckve2aL" class="chip" id="btnKeys"><!--pnid:9j8KhGjzmVdsRzYYj8sK2V-->快捷键提示</button>
-      </div>
+    <div data-page-node-id="8toteEXwptddQYG1vhN52b" id="settings" role="dialog" aria-modal="true" aria-label="设置" aria-hidden="true" data-i18n-aria="set.title">
+      <div class="setMask" aria-hidden="true"></div>
+      <section class="setSheet">
+        <div class="setGrip" aria-hidden="true"><i></i></div>
+        <header class="setHead">
+          <div class="setHeadTxt">
+            <h3 data-i18n="set.title">设置</h3>
+            <p data-i18n="set.sub">输入、外观与文件 · 改动即时生效</p>
+          </div>
+          <button type="button" class="setClose" id="settingsClose" title="关闭 (Esc)" aria-label="关闭设置" data-i18n-title="set.close" data-i18n-aria="set.close">×</button>
+        </header>
+        <div class="setScroll" id="settingsScroll">
+
+          <section class="setCard">
+            <div class="setCardTitle">
+              <h4 data-i18n="set.input">输入模式</h4>
+              <span class="setTag" id="setInputTag">自动</span>
+            </div>
+            <div class="imGrid" id="setInputMode" role="radiogroup" aria-label="输入模式">
+              <button type="button" class="imOpt" data-im="auto" role="radio" aria-checked="true">
+                <b data-i18n="set.im.auto">自动</b><em data-i18n="set.im.auto.d">默认 · 笔与手指智能分流</em>
+              </button>
+              <button type="button" class="imOpt" data-im="pen" role="radio" aria-checked="false">
+                <b data-i18n="set.im.pen">笔优先</b><em data-i18n="set.im.pen.d">手指不落笔 · 仅双指缩放</em>
+              </button>
+              <button type="button" class="imOpt" data-im="touch" role="radio" aria-checked="false">
+                <b data-i18n="set.im.touch">手指优先</b><em data-i18n="set.im.touch.d">触摸优先 · 笔暂时让位</em>
+              </button>
+              <button type="button" class="imOpt" data-im="off" role="radio" aria-checked="false">
+                <b data-i18n="set.im.off">关闭防误触</b><em data-i18n="set.im.off.d">不拦截大面积触摸</em>
+              </button>
+            </div>
+            <p class="setHint" id="setInputDesc">笔与手指智能分流：触控笔永远优先，手指在无笔活动时单指绘制、双指缩放，大面积手掌会被拦截。</p>
+          </section>
+
+          <section class="setCard">
+            <div class="setCardTitle">
+              <h4 data-i18n="set.threshold">触摸面积阈值</h4>
+              <span class="setVal" id="ttVal">38 mm</span>
+            </div>
+            <div class="ttVizBox">
+              <svg id="ttViz" viewBox="0 0 320 136" role="img" aria-label="触摸面积阈值示意">
+                <defs>
+                  <pattern id="ttDots" width="10" height="10" patternUnits="userSpaceOnUse">
+                    <circle cx="1.3" cy="1.3" r="1" fill="currentColor" opacity=".10"/>
+                  </pattern>
+                </defs>
+                <rect x="4" y="4" width="312" height="128" rx="18" class="ttPad" fill="url(#ttDots)"/>
+                <g transform="translate(160,68)">
+                  <circle id="ttPalmRing" r="36.8" class="ttPalm"/>
+                  <circle id="ttThumbRing" r="20" class="ttThumb"/>
+                  <circle id="ttFingerRing" r="11.2" class="ttFinger"/>
+                  <g id="ttBoundG">
+                    <circle class="ttPulse" r="50"/>
+                    <rect x="-48" y="-48" width="96" height="96" rx="18" class="ttBound"/>
+                  </g>
+                </g>
+              </svg>
+              <div class="ttLegend">
+                <span class="ttLg cmFinger"><i></i>手指 ~14mm</span>
+                <span class="ttLg cmThumb" id="ttLgThumb"><i></i>拇指 ~25mm</span>
+                <span class="ttLg cmPalm"><i></i>手掌 ~46mm</span>
+              </div>
+            </div>
+            <div class="ttRangeWrap">
+              <input type="range" id="ttRange" min="24" max="60" step="1" value="38" aria-label="触摸面积阈值（毫米）" data-i18n-aria="set.threshold.aria">
+              <div class="ttTicks" aria-hidden="true">
+                <span style="left:0">24</span>
+                <span style="left:38.9%">38 默认</span>
+                <span style="left:61.1%">46</span>
+                <span style="left:100%">60</span>
+              </div>
+            </div>
+            <p class="setCap" id="ttCap">单边拦截 38mm · 面积上限 12.0cm²</p>
+            <p class="setHint" id="ttHint">推荐区间：手指 / 拇指可自由绘制，手掌与拳面（约 46mm）会被拦截。</p>
+          </section>
+
+          <section class="setCard">
+            <h4 data-page-node-id="tHxv9zXiwIu2Mca87AYk2t" data-i18n="set.size">按钮大小</h4>
+            <div data-page-node-id="CSfzVyFB6dn1edTOEQ56J4" class="row" id="setSize">
+              <button data-page-node-id="gpdPD5geAxcsOZjEeYqtwo" class="chip" data-sz="s">小</button>
+              <button data-page-node-id="690tFCTVxgH3jgklmcsWBC" class="chip" data-sz="m">中</button>
+              <button data-page-node-id="S9iudMjPiAakE4whHFxk6t" class="chip" data-sz="l">大</button>
+            </div>
+          </section>
+
+          <section class="setCard">
+            <h4 data-page-node-id="9hRcDpP5CZDwThtZP6uzRW" data-i18n="set.bg">页面背景</h4>
+            <div data-page-node-id="AeOm8EHAgBitJpbnlGdDiO" class="row bgrow" id="setBg">
+              <div data-page-node-id="Rw5EOq5yrIGKEvS9LbEDbj" class="bgcell"><button data-page-node-id="wimzQJk69NCOs1NnD33ewN" class="bgsw" data-bg="white" title="白底" style="background:#ffffff"></button><span data-page-node-id="arEl0PjPtk4MwqVK2EqtqK">白</span></div>
+              <div data-page-node-id="iPiRkHavlKJcoFdOJVZCe6" class="bgcell"><button data-page-node-id="08PUPPIctfow5Y6rq2YNuC" class="bgsw" data-bg="dark" title="黑底" style="background:#141416"></button><span data-page-node-id="rnyGMz6zYLZF1Z2gMAE2MO">黑</span></div>
+              <div data-page-node-id="K7LaFgHPbZHbd3mR2suOFp" class="bgcell"><button data-page-node-id="42GylPIO9Msi3TYs3TjXht" class="bgsw" data-bg="dots" title="白底点阵" style="background:#fff; background-image:radial-gradient(rgba(0,0,0,.22) 1px,transparent 1px); background-size:7px 7px; background-position:3px 3px"></button><span data-page-node-id="DZV340c19sZPazHPWfBUlT">白点</span></div>
+              <div data-page-node-id="GkZODHVQdC0Vlfj1xqqTxD" class="bgcell"><button data-page-node-id="21abTLZmYlWLm0sCozKBUd" class="bgsw" data-bg="darkdots" title="黑底点阵" style="background:#141416; background-image:radial-gradient(rgba(255,255,255,.3) 1px,transparent 1px); background-size:7px 7px; background-position:3px 3px"></button><span data-page-node-id="Y6ARAJUbvcJTbtpFXMXoBA">黑点</span></div>
+              <div data-page-node-id="soT2zJz9REiZfcYqGUBmi7" class="bgcell"><button data-page-node-id="39VlDeLICuxLDAzTaLAbWg" class="bgsw" data-bg="board" title="绿色黑板" style="background:#2f5d4f"></button><span data-page-node-id="N8R2mjPgcJhiZT8azmlbwP">绿板</span></div>
+            </div>
+          </section>
+
+          <section class="setCard">
+            <h4 data-page-node-id="j914nebNnZBIEI0twNSIw" data-i18n="set.page">画布类型</h4>
+            <div data-page-node-id="fhdvXsWD40L8zgoQx6n9kc" class="row" id="setPage">
+              <button data-page-node-id="PnUZrEJqQjZjef1nRyZiEq" class="chip" data-bt="0">无限画布</button>
+              <button data-page-node-id="A1cZDA5KmCX1ODoMduCgrO" class="chip" data-bt="1">有限画布</button>
+            </div>
+          </section>
+
+          <section class="setCard">
+            <h4 data-page-node-id="AiA7TAjuy4kzC9RSsWRqvU" data-i18n="set.ink">图形默认颜色</h4>
+            <div data-page-node-id="cIg7aR2qDwh8M2bIot0PfT" class="row">
+              <span data-page-node-id="8PJ8BscmHqgbBjtxmfjZjd" id="inkSw"></span>
+              <span data-page-node-id="Vuh4PaP4BxKMYYZsJSdjci" class="hint" id="inkHint">随背景自动调整</span>
+            </div>
+          </section>
+
+          <section class="setCard">
+            <h4 data-page-node-id="IxY8EOhWwgFOKqDHK69bKZ" data-i18n="set.file">画布库文件</h4>
+            <div data-page-node-id="AbZFf0mcdZYCvBtpdegSvA" class="row">
+              <button data-page-node-id="fqjnpSMc6ZccQFWtBJnvca" class="chip" id="fSave">存为文件</button>
+              <button data-page-node-id="9sMFbtgL5ueQEKrBDDEJhD" class="chip" id="fOpen">载入文件</button>
+            </div>
+            <div data-page-node-id="pz4I9DwSO5BTeVKVMqNo89" class="row">
+              <button data-page-node-id="G3ImgbXFbFtHHJnsM3pOkC" class="chip" id="fBind">绑定文件…</button>
+              <button data-page-node-id="5mhVlzaxiqK4xiY3GerOKE" class="chip" id="fOnly">只存文件</button>
+            </div>
+            <div data-page-node-id="Rxv8h8JJlHIBp8tGHt2pUD" class="row"><span data-page-node-id="HuPGEQSz5hCsWpKp69fqzL" class="hint" id="fHint" style="margin-left:0">目前只存在本机存储</span></div>
+          </section>
+
+          <section class="setCard">
+            <h4 data-i18n="set.more">更多</h4>
+            <div data-page-node-id="3vRpKvstcKqcfGSTsM3luf" class="row">
+              <button data-page-node-id="b8sfdkhs1nZDY8Wckve2aL" class="chip" id="btnKeys">快捷键提示</button>
+            </div>
+          </section>
+
+        </div>
+      </section>
     </div>
     <div data-page-node-id="XZrJnWhLYq3I7gYhrfmtOO" id="props">
       <div data-page-node-id="WnEG2xHXHqPdJCmg4HU0FH" id="swatches" style="display:flex; gap:1px"></div>
@@ -584,6 +915,11 @@ function loadPrefs(){
     const raw=localStorage.getItem('sketch.prefs');
     if(raw){ const o=JSON.parse(raw); if(THEMES[o.bg]&&SIZEVAR[o.size]) pre=o; }
   }catch(_){}
+  /* 新增偏好：输入模式 & 触摸面积阈值（mm），旧数据/非法值回落到默认 */
+  if(pre.inputMode!=='auto' && pre.inputMode!=='pen' && pre.inputMode!=='touch' && pre.inputMode!=='off') pre.inputMode='auto';
+  let mm=Number(pre.touchLimitMm);
+  if(!(mm>0)) mm=38;
+  pre.touchLimitMm=Math.max(24, Math.min(60, Math.round(mm)));
 }
 function savePrefs(){ try{ localStorage.setItem('sketch.prefs',JSON.stringify(pre)); }catch(_){} }
 
@@ -946,27 +1282,229 @@ function findItem(id){
   }
   return null;
 }
-/* 极光幽灵滑块：只改 DOM 的 transform / width / height，由 CSS transition 流动；
-   绝不进入 Canvas 逐帧绘制。定位相对 #bar。 */
-function syncAuroraGhost(){
-  const g=document.getElementById('auroraGhost');
-  const bar=document.getElementById('bar');
-  if(!g||!bar) return;
+/* 极光液体高亮：旧高亮拉长/变细/抽离 → 多层渐变 + feTurbulence 液桥/拖尾 → 新高亮收拢成形。
+   整个过渡只操作 SVG/CSS 属性，不进 Canvas 绘制循环；默认 420ms，先快后慢。 */
+let AUR_LQ_DURATION = 420;
+const aurLq = {
+  svg: null, ghost: null, bar: null, els: null,
+  raf: 0, active: false, from: null, to: null, t0: 0,
+  lastEl: null, lastRect: null
+};
+function aurClamp01(x){ return x < 0 ? 0 : x > 1 ? 1 : x; }
+function aurSmooth(x){ x = aurClamp01(x); return x * x * (3 - 2 * x); }
+function aurEaseOut(t, p){ return 1 - Math.pow(1 - aurClamp01(t), p || 3.2); }
+function aurLqInit(){
+  if(aurLq.svg) return true;
+  const bar = document.getElementById('bar');
+  const svg = document.getElementById('auroraLiquid');
+  const ghost = document.getElementById('auroraGhost');
+  if(!bar || !svg || !ghost) return false;
+  const ids = ['aurLqHalo','aurLqHaloEl','aurLqOld','aurLqOldShape','aurLqOldRect','aurLqOldGloss',
+    'aurLqGlow','aurLqFluid','aurLqFluidPath','aurLqNew','aurLqNewShape','aurLqNewRect','aurLqNewGloss','aurLqFlow'];
+  const E = {};
+  for(const id of ids){ E[id] = document.getElementById(id); if(!E[id]) return false; }
+  aurLq.svg = svg; aurLq.ghost = ghost; aurLq.bar = bar; aurLq.els = E;
+  return true;
+}
+function aurLqSize(){
+  const bar = aurLq.bar, svg = aurLq.svg;
+  const w = Math.max(1, bar.clientWidth), h = Math.max(1, bar.clientHeight);
+  svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+}
+function aurLqRectOf(el){
+  const bar = aurLq.bar;
+  const br = bar.getBoundingClientRect(), r = el.getBoundingClientRect();
+  let rad = 10;
+  try{ rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 10; }catch(_){}
+  const x = r.left - br.left, y = r.top - br.top;
+  return {x, y, w: r.width, h: r.height, r: Math.min(rad, r.width / 2, r.height / 2),
+    cx: x + r.width / 2, cy: y + r.height / 2};
+}
+function aurLqSame(a, b){
+  return !!a && !!b && Math.abs(a.x-b.x) < .6 && Math.abs(a.y-b.y) < .6 &&
+    Math.abs(a.w-b.w) < .6 && Math.abs(a.h-b.h) < .6;
+}
+function aurLqPlace(r){
+  const g = aurLq.ghost; if(!g || !r) return;
+  g.style.transition = 'none';
+  g.style.left = r.x + 'px';
+  g.style.top = r.y + 'px';
+  g.style.width = r.w + 'px';
+  g.style.height = r.h + 'px';
+  g.style.transform = 'none';
+  g.style.borderRadius = r.r + 'px';
+  g.style.opacity = '1';
+}
+function aurLqHide(){
+  if(aurLq.raf){ cancelAnimationFrame(aurLq.raf); aurLq.raf = 0; }
+  aurLq.active = false;
+  if(aurLq.svg) aurLq.svg.style.display = 'none';
+}
+function aurLqSetRect(el, x, y, w, h, r){
+  el.setAttribute('x', x.toFixed(2)); el.setAttribute('y', y.toFixed(2));
+  el.setAttribute('width', Math.max(0, w).toFixed(2)); el.setAttribute('height', Math.max(0, h).toFixed(2));
+  el.setAttribute('rx', Math.max(0, r).toFixed(2));
+}
+/* 连续的流体轮廓：从 A 到 B 的柔弧中轴 + 尾部收尖 + 头部圆润的单一闭合路径 */
+function aurLqBuildPath(A, B, st, sh, R, bow){
+  const dx = B.cx - A.cx, dy = B.cy - A.cy;
+  const dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist, uy = dy / dist;
+  const nx = -uy, ny = ux;
+  const at = s => {
+    const off = bow * Math.sin(Math.PI * s);
+    return [A.cx + dx * s + nx * off, A.cy + dy * s + ny * off];
+  };
+  const N = 30, lft = [], rgt = [];
+  for(let i = 0; i <= N; i++){
+    const f = i / N;
+    const s = st + (sh - st) * f;
+    const pt = at(s);
+    let wf = Math.min(1, Math.pow(f / 0.32, 0.55));
+    wf *= 0.9 + 0.1 * f;
+    const r = R * wf;
+    lft.push([pt[0] + nx * r, pt[1] + ny * r]);
+    rgt.push([pt[0] - nx * r, pt[1] - ny * r]);
+  }
+  const hp = at(sh);
+  const cap = [], M = 12;
+  for(let i = 1; i < M; i++){
+    const th = Math.PI / 2 - Math.PI * i / M;
+    cap.push([hp[0] + ux * Math.cos(th) * R + nx * Math.sin(th) * R,
+              hp[1] + uy * Math.cos(th) * R + ny * Math.sin(th) * R]);
+  }
+  const pts = lft.concat(cap, rgt.reverse());
+  let d = '';
+  for(let i = 0; i < pts.length; i++){
+    d += (i ? 'L' : 'M') + pts[i][0].toFixed(2) + ' ' + pts[i][1].toFixed(2);
+  }
+  return d + 'Z';
+}
+function aurLqDraw(raw){
+  const E = aurLq.els, A = aurLq.from, B = aurLq.to;
+  if(!E || !A || !B) return;
+  const t = aurClamp01(raw);
+  const dx = B.cx - A.cx, dy = B.cy - A.cy;
+  const dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist, uy = dy / dist;
+  const deg = Math.atan2(dy, dx) * 180 / Math.PI;
+  const R = Math.min(A.h, B.h) * 0.40;
+
+  /* 旧高亮：变细、朝流向拉长、淡出，像被抽走 */
+  const po = aurClamp01(t / 0.34);
+  const eo = 1 - Math.pow(1 - po, 2.2);
+  const wO = A.w * (1 + 0.55 * eo);
+  const hO = A.h * (1 - 0.74 * eo);
+  const cxO = A.cx + ux * (wO - A.w) * 0.5, cyO = A.cy + uy * (wO - A.w) * 0.5;
+  const rO = Math.min(A.r * (1 - 0.25 * eo), hO / 2);
+  E.aurLqOldShape.setAttribute('transform',
+    'translate(' + cxO.toFixed(2) + ' ' + cyO.toFixed(2) + ') rotate(' + deg.toFixed(2) + ')');
+  aurLqSetRect(E.aurLqOldRect, -wO/2, -hO/2, wO, hO, rO);
+  aurLqSetRect(E.aurLqOldGloss, -wO/2, -hO/2, wO, hO, rO);
+  E.aurLqOld.setAttribute('opacity', Math.pow(1 - po, 1.6).toFixed(3));
+
+  /* 流体：头部由慢到快再放缓地流向新工具，尾部先在旧位置停留再被抽走，形成一条连贯液带 */
+  const ph = aurSmooth(aurClamp01((t - 0.02) / 0.52));
+  const sh = ph;
+  const pt = aurSmooth(aurClamp01((t - 0.20) / 0.44));
+  const st = pt;
+  const span = Math.max(0, sh - st);
+  const vis = aurSmooth(aurClamp01((t - 0.01) / 0.10)) *
+    (1 - aurSmooth(aurClamp01((t - 0.55) / 0.17)));
+  const thin = 1 - 0.28 * aurSmooth(span);
+  const bow = -Math.min(9, dist * 0.07) * (0.35 + 0.65 * Math.sin(Math.PI * t));
+
+  const G = E.aurLqFlow;
+  G.setAttribute('x1', (A.cx - ux * R).toFixed(2));
+  G.setAttribute('y1', (A.cy - uy * R).toFixed(2));
+  G.setAttribute('x2', (B.cx + ux * R).toFixed(2));
+  G.setAttribute('y2', (B.cy + uy * R).toFixed(2));
+  E.aurLqFluidPath.setAttribute('d', aurLqBuildPath(A, B, st, sh, R * thin, bow));
+  E.aurLqFluid.setAttribute('opacity', vis.toFixed(3));
+  E.aurLqGlow.setAttribute('opacity', (vis * 0.42).toFixed(3));
+
+  /* 柔光晕：贴着流体头部轻轻扩散 */
+  const sm = st + span * 0.74;
+  const ho = bow * Math.sin(Math.PI * sm);
+  E.aurLqHaloEl.setAttribute('cx', (A.cx + dx * sm - uy * ho).toFixed(1));
+  E.aurLqHaloEl.setAttribute('cy', (A.cy + dy * sm + ux * ho).toFixed(1));
+  E.aurLqHaloEl.setAttribute('rx', (R * (2.15 + 1.5 * span)).toFixed(1));
+  E.aurLqHaloEl.setAttribute('ry', (R * 1.75).toFixed(1));
+  E.aurLqHalo.setAttribute('opacity', (vis * 0.38).toFixed(3));
+
+  /* 新高亮：流体抵达后从流体内收拢成按钮形状 */
+  const pn = aurClamp01((t - 0.46) / 0.46);
+  const en = 1 - Math.pow(1 - pn, 2.4);
+  const arrive = (1 - en) * Math.min(4, dist * 0.05);
+  const wN = B.w * (0.50 + 0.50 * en);
+  const hN = B.h * (0.42 + 0.58 * en);
+  const cxN = B.cx - ux * arrive, cyN = B.cy - uy * arrive;
+  const rN = Math.min(B.r * (0.75 + 0.25 * en), hN / 2);
+  E.aurLqNewShape.setAttribute('transform',
+    'translate(' + cxN.toFixed(2) + ' ' + cyN.toFixed(2) + ') rotate(' + deg.toFixed(2) + ')');
+  aurLqSetRect(E.aurLqNewRect, -wN/2, -hN/2, wN, hN, rN);
+  aurLqSetRect(E.aurLqNewGloss, -wN/2, -hN/2, wN, hN, rN);
+  E.aurLqNew.setAttribute('opacity', aurSmooth(aurClamp01(pn / 0.30)).toFixed(3));
+  E.aurLqNewGloss.setAttribute('opacity', (0.35 + 0.65 * en).toFixed(3));
+}
+function aurLqFinish(){
+  const B = aurLq.to;
+  if(aurLq.raf){ cancelAnimationFrame(aurLq.raf); aurLq.raf = 0; }
+  aurLq.active = false;
+  if(aurLq.svg) aurLq.svg.style.display = 'none';
+  if(B && aurLq.ghost) aurLqPlace(B);
+  if(B) aurLq.lastRect = B;
+}
+function syncAuroraGhost(snap){
+  if(!aurLqInit()) return;
+  const g = aurLq.ghost, bar = aurLq.bar, svg = aurLq.svg;
   if(!document.documentElement.classList.contains('aur')){
-    g.style.opacity='0';
+    aurLqHide();
+    g.style.transition = 'none'; g.style.opacity = '0';
+    aurLq.lastEl = null; aurLq.lastRect = null;
     return;
   }
-  const active=bar.querySelector('#tools .tb.on, #acts .tb.on, #acts .v2toggle.on');
-  if(!active){ g.style.opacity='0'; return; }
-  const br=bar.getBoundingClientRect(), r=active.getBoundingClientRect();
-  if(!r.width||!r.height){ g.style.opacity='0'; return; }
-  g.style.width=Math.round(r.width)+'px';
-  g.style.height=Math.round(r.height)+'px';
-  g.style.top=Math.round(r.top-br.top)+'px';
-  g.style.left='0px';
-  g.style.transform='translateX('+Math.round(r.left-br.left)+'px)';
-  try{ g.style.borderRadius=getComputedStyle(active).borderRadius; }catch(_){}
-  g.style.opacity='1';
+  aurLqSize();
+  const active = bar.querySelector('#tools .tb.on, #acts .tb.on, #acts .v2toggle.on');
+  if(!active){
+    aurLqHide();
+    g.style.transition = 'none'; g.style.opacity = '0';
+    aurLq.lastEl = null; aurLq.lastRect = null;
+    return;
+  }
+  const r = aurLqRectOf(active);
+  if(!(r.w > 0 && r.h > 0)){ aurLqHide(); g.style.opacity = '0'; return; }
+  const prev = aurLq.lastRect;
+  if(snap || !prev){
+    aurLqHide();
+    aurLqPlace(r);
+    aurLq.lastEl = active; aurLq.lastRect = r;
+    return;
+  }
+  if(aurLqSame(prev, r)){
+    if(!aurLq.active) aurLqPlace(r);
+    aurLq.lastEl = active;
+    return;
+  }
+  /* 从上一个激活位置出发；若上一次液体还在流，就地以它的目标位置作为新起点 */
+  aurLqHide();
+  aurLq.from = prev; aurLq.to = r;
+  aurLq.lastEl = active; aurLq.lastRect = r;
+  aurLq.active = true;
+  g.style.transition = 'none';
+  g.style.opacity = '0';
+  svg.style.display = 'block';
+  aurLq.t0 = performance.now();
+  aurLqDraw(0);
+  const dur = AUR_LQ_DURATION;
+  const step = now => {
+    if(!aurLq.active) return;
+    const raw = (now - aurLq.t0) / dur;
+    if(raw >= 1){ aurLqFinish(); return; }
+    aurLqDraw(raw);
+    aurLq.raf = requestAnimationFrame(step);
+  };
+  aurLq.raf = requestAnimationFrame(step);
 }
 function syncToolUI(){
   Object.entries(btnMap).forEach(([k,b])=>b.classList.toggle('on',k===tool));
@@ -981,7 +1519,7 @@ function syncToolUI(){
   });
   syncAuroraGhost();
 }
-window.syncAuroraGhost=syncAuroraGhost;
+window.syncAuroraGhost = syncAuroraGhost;
 
 /* 画布上一页 / 下一页：当前画布库内的相邻页 */
 function syncPageNav(){
@@ -2597,9 +3135,9 @@ function addPt(p){
   const last=pts[pts.length-1];
   if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>1.1) pts.push(p);
 }
-function snapMarkPoint(p, exclude){
+function snapMarkPoint(p, exclude, radiusPx){
   computeCands();
-  const R=(COARSE?34:26)/view.k;
+  const R=(radiusPx || (COARSE?34:26))/view.k;
   let best=null, bd=R;
   for(const c of markCands){
     if(exclude && Math.hypot(c[0]-exclude[0], c[1]-exclude[1])<6) continue;
@@ -3272,24 +3810,194 @@ function zoomAt(s, f){
   syncZoom(); render();
 }
 let ptrs=new Map(), pinch=null;
+/* 输入设备分流（不按“第一根/第二根 pointer”的顺序猜）：
+   - activePens：当前按下的 pen pointer（触控笔永远优先）
+   - activeTouches：已确认的“小面积手指” touch pointer（仅它们允许绘制/缩放）
+   - pendingTouches：刚接触屏幕、还没完成面积观察的 touch（像手掌落下时面积会缓慢变大）
+   - blockedTouches：已判定为手掌 / 大面积 / 多余手指的 touch（本次接触内永久忽略）
+   关键：人手支撑部位落到屏幕上不是一瞬间完成，接触面积会在 50–300ms 内逐渐增大。
+   因此 touch 不能只看 pointerdown 瞬间：
+     1) 先进入待确认，观察面积是否持续增大或越过阈值；
+     2) 手掌在待确认阶段面积增大/越线 → 直接判为 blocked，不绘制、不触发缩放，也不占 activeTouches；
+     3) 已经确认的手指若随后面积持续增大越线（手掌慢速压下来）→ 撤销它刚开始的交互并转为 blocked；
+     4) 第二指在待确认阶段不会让正在画的手指误入缩放；只有确认是小面积才进入双指缩放。 */
+const activePens = new Set();
+const activeTouches = new Set();
+const pendingTouches = new Map();
+const blockedTouches = new Set();
+let touchSnap = null;
+/* 触摸面积拦截阈值：按真实人体接触尺寸研究标定，不再按固定几十 CSS px 误伤大拇指。
+   参考数据：
+   - MIT Touch Lab：成人食指指尖宽约 8–10mm，指腹 10–14mm，拇指接触约 25mm
+   - Microsoft 硬件实验室：食指接触均值 9.4×8.8mm，正常点按 10.8×10.5mm，
+     最大观测 17×20mm，设计包络上限 30×30mm
+   - 成人手掌宽约 80–95mm，握拳横径约 80–100mm；掌面贴屏接触面积约 20–25cm²
+     （等效正方形边长约 45–50mm），电容触控行业常以单点宽度 >3–4cm 作为手掌误触判据
+   取单轴 38mm、面积 12cm² 作为拦截线：高于最大手指 30mm，低于掌面 ~45mm 与拳头尺寸。 */
+function estimateCssPxPerMm(){
+  const sw = Number((window.screen && window.screen.width) || window.innerWidth) || 390;
+  if(sw <= 480) return Math.max(5.2, Math.min(6.4, sw / 64.5)); // iPhone 14：390 CSS px / 64.6mm ≈ 6.04
+  if(sw <= 1024) return 3.8;                                   // 平板约 3.5–3.9 CSS px/mm
+  return 96 / 25.4;                                            // 桌面 CSS 96dpi
+}
+const TOUCH_LIMIT_MIN_MM = 24;
+const TOUCH_LIMIT_MAX_MM = 60;
+const TOUCH_LIMIT_DEFAULT_MM = 38;
+function clampTouchLimit(mm){
+  let v = Number(mm);
+  if(!(v > 0)) v = TOUCH_LIMIT_DEFAULT_MM;
+  return Math.max(TOUCH_LIMIT_MIN_MM, Math.min(TOUCH_LIMIT_MAX_MM, Math.round(v)));
+}
+/* 输入模式（设置页可调）：
+   auto 自动（默认）· pen 笔优先 · touch 手指优先 · off 关闭防误触 */
+function getInputMode(){
+  const m = (typeof pre !== 'undefined' && pre) ? pre.inputMode : 'auto';
+  return (m==='pen' || m==='touch' || m==='off') ? m : 'auto';
+}
+const TOUCH_AREA_LIMIT = (()=>{
+  const pxPerMm = estimateCssPxPerMm();
+  return {
+    pxPerMm,
+    mm: TOUCH_LIMIT_DEFAULT_MM,
+    maxWidth: 42 * pxPerMm,                          // e.width 超过 42mm 视为掌/拳
+    maxHeight: 42 * pxPerMm,                         // e.height 超过 42mm 视为掌/拳
+    maxSide: 38 * pxPerMm,                           // max(width, height) 超过 38mm 视为掌/拳
+    maxArea: 1200 * pxPerMm * pxPerMm,               // 面积超过 12cm² 视为掌/拳
+    defaultSide: 10                                  // 无 width/height/radius 时的默认尺寸（不拦截）
+  };
+})();
+/* 按设置页滑块（单轴阈值 mm）重算所有拦截阈值：默认 38mm 时与标定值一致 */
+function applyTouchAreaThreshold(mm){
+  const v = clampTouchLimit(mm);
+  const pxPerMm = TOUCH_AREA_LIMIT.pxPerMm || estimateCssPxPerMm();
+  TOUCH_AREA_LIMIT.pxPerMm = pxPerMm;
+  TOUCH_AREA_LIMIT.mm = v;
+  TOUCH_AREA_LIMIT.maxSide = v * pxPerMm;
+  TOUCH_AREA_LIMIT.maxWidth = (v + 4) * pxPerMm;
+  TOUCH_AREA_LIMIT.maxHeight = (v + 4) * pxPerMm;
+  TOUCH_AREA_LIMIT.maxArea = v * v * 0.831 * pxPerMm * pxPerMm;
+  if(typeof pre !== 'undefined' && pre) pre.touchLimitMm = v;
+  return v;
+}
+/* 接触面积“缓慢增大”的时间参数（毫秒 / CSS px），可按手感微调 */
+const TOUCH_TIMING = {
+  confirmMs: 90,      // 静止手指的首次观察窗；轻点抬手时会立即按当前面积结算
+  quickMs: 42,        // 有明确移动且面积稳定时提前确认，保证画线跟手
+  quickMove: 8,       // 提前确认所需的最小移动距离（CSS px）
+  extendMs: 60,       // 面积仍在持续增大 → 延长观察，避免“还没摊开就确认”
+  maxWaitMs: 320,     // 单个 touch 最长观察时间
+  growthTol: 1.18     // 相邻观察点尺寸增长超过该倍数视为仍在摊开
+};
+/* 多指/支撑干扰分类参数：
+   - 先手指后大面积：第二根面积远大于第一根 + 低速 + 面积变化 → 判为无效触控
+   - 先大后小：先放的大面积触控持续拦截；小面积合格信号按“无大面积触控”正常处理
+   - 小面积支撑干扰：低速、几乎不动的额外接触不打断主信号 */
+const TOUCH_CLASSIFY = {
+  classifyMs: 45,          // 接触后至少观察这么久再比较大小/速度
+  lowSpeed: 0.10,          // CSS px/ms：低于此值视为“运动速度很低”
+  minPinchSpeed: 0.055,    // 第二指升级为缩放候选所需的最低平均速度
+  muchLargerArea: 2.2,     // 面积 > 主手指 2.2 倍视为“远大于”
+  muchLargerSide: 1.5,     // 或单边 > 主手指 1.5 倍
+  muchSmallerArea: 0.5,    // 面积 < 主手指一半视为小面积支撑干扰候选
+  areaChangeRatio: 1.12,   // 面积相对首次接触变化超过 12% + 2px² 视为“面积变化”
+  pinchArmMove: 7,         // 第二指至少移动这么多才升级为双指缩放
+  noiseMaxMove: 12,        // 支撑干扰的最大净位移（CSS px）
+  noiseHoldMs: 180,        // 低速接触持续这么久即可判为支撑干扰（笔活动时）
+  holdMs: 480,             // 同尺寸第二指长期静止：等待上限，超过按干扰处理
+  preemptGhostSide: 0.45   // 主手指若已摊到阈值 45% 且慢速+面积变化，可被新手指否决
+};
+try{ window.__chalkTouchAreaLimit = TOUCH_AREA_LIMIT; window.__chalkTouchTiming = TOUCH_TIMING; window.__chalkTouchClassify = TOUCH_CLASSIFY; }catch(_){}
+function touchSizeOf(e){
+  let w = Number(e && e.width), h = Number(e && e.height);
+  if(!(w > 0)) w = Number(e && e.radiusX) > 0 ? Number(e.radiusX) * 2 : 0;
+  if(!(h > 0)) h = Number(e && e.radiusY) > 0 ? Number(e.radiusY) * 2 : 0;
+  if(!(w > 0)) w = TOUCH_AREA_LIMIT.defaultSide;
+  if(!(h > 0)) h = TOUCH_AREA_LIMIT.defaultSide;
+  return {w, h};
+}
+function touchMetricsOf(e){
+  const {w,h} = touchSizeOf(e);
+  return {w, h, side:Math.max(w,h), area:w*h};
+}
+function isLargeMetrics(m){
+  return m.w > TOUCH_AREA_LIMIT.maxWidth ||
+         m.h > TOUCH_AREA_LIMIT.maxHeight ||
+         m.side > TOUCH_AREA_LIMIT.maxSide ||
+         m.area > TOUCH_AREA_LIMIT.maxArea;
+}
+function isLargeTouch(e){
+  if(!e || e.pointerType !== 'touch') return false;
+  return isLargeMetrics(touchMetricsOf(e));
+}
+/* 结束/落定当前由单个指针进行的交互：笔迹先提交保存（不取消），再清空绘制状态 */
+function settleActiveInteraction(){
+  if(pid===null && !mode) return;
+  if(mode==='draw' && current){ finishDraw(); }
+  else if(mode==='derase' && current){ finishErase(); }
+  else if(mode==='oerase'){ if(act && act.n>0) pushHistory(); }
+  else if(mode==='move'||mode==='scale'||mode==='rotate'||mode==='vert'||mode==='gscale'||mode==='anglerot'){
+    pushHistory();
+  }
+  if(pid!==null){ try{ cv.releasePointerCapture(pid); }catch(_){} }
+  pid=null; mode=null; act=null; marquee=null; touchSnap=null;
+}
+/* pen 按下接管：落定 touch 已开始的笔迹，并退出正在进行的触摸缩放 */
+function takeOverForPen(){
+  settleActiveInteraction();
+  if(pinch) pinch=null;
+  touchSnap=null;
+  /* 暂停待确认 touch 的计时，等 pen 抬起后再统一判定（笔活动期间不确认、不绘制） */
+  for(const rec of pendingTouches.values()){
+    if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
+  }
+  cv.style.cursor=toolCursor();
+}
+function untrackPointerId(id){
+  if(id===undefined || id===null) return;
+  const rec=ptrs.get(id);
+  if(rec && rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
+  pendingTouches.delete(id);
+  blockedTouches.delete(id);
+  ptrs.delete(id);
+  activePens.delete(id);
+  activeTouches.delete(id);
+  if(pinch && (activeTouches.size<2 || activePens.size>0)){
+    pinch=null;
+    if(pid===null) cv.style.cursor=toolCursor();
+  }
+}
 function startPinch(){
-  const a=[...ptrs.values()];
+  if(activePens.size>0) return;                 // pen 活动期间禁止缩放
+  const ids=[...activeTouches];
+  if(ids.length<2) return;
+  const a=ids.slice(0,2).map(id=>ptrs.get(id)).filter(Boolean);
   if(a.length<2) return;
+  /* 双指缩放开始时，已经画出的有效笔迹要保留（先落定提交）；
+     但以下两种“双指起手附带痕迹”直接丢弃，避免留下杂点：
+       1) 第一指刚落下形成的零长度小点；
+       2) 两根手指几乎同时落下，第二指还在观察窗时第一指刚起笔的暂态笔迹。 */
   if((mode==='draw'||mode==='derase') && current){
     const cs=current;
     let len=0;
     if(cs.type==='brush'||cs.type==='curve'){
-      const ps=cs.geom.pts;
+      const ps=cs.geom.pts||[];
       for(let i=1;i<ps.length;i++) len+=Math.hypot(ps[i][0]-ps[i-1][0], ps[i][1]-ps[i-1][1]);
     } else {
       const bb=localBBox(cs);
       len=Math.hypot(bb[2]-bb[0], bb[3]-bb[1]);
     }
-    if(len>3) finishDraw();
-    else { current=null; render(); }        // 捏合时别留下笔尖小点
+    const owner=pid!==null ? ptrs.get(pid) : null;
+    const other=a.find(r=>r && r.id!==pid);
+    const justStartedWithSecond = !!(owner && other && owner.becameActiveAt &&
+      owner.becameActiveAt > other.downAt + 1 && (performance.now()-owner.becameActiveAt) < 260);
+    if(len<=3 || justStartedWithSecond){
+      current=null;
+      if(pid!==null){ try{ cv.releasePointerCapture(pid); }catch(_){} }
+      pid=null; mode=null; act=null; marquee=null; touchSnap=null;
+      render();
+    }
   }
-  if(mode==='oerase' && act && act.n>0) pushHistory();
-  mode=null; act=null; pid=null; marquee=null;
+  settleActiveInteraction();
   const r=cv.getBoundingClientRect();
   const d=Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y)||1;
   const mid=[(a[0].x+a[1].x)/2-r.left, (a[0].y+a[1].y)/2-r.top];
@@ -3482,7 +4190,7 @@ document.getElementById('zoomChip').addEventListener('click',()=>{
   if(pv) pv.addEventListener('click',()=>{ if(curLib>=0 && curPage>0) switchPage(curPage-1); else toast('已经是第一页'); });
   if(nx) nx.addEventListener('click',()=>{ if(curLib>=0 && curPage<pages.length-1) switchPage(curPage+1); else toast('已经是最后一页'); });
 })();
-window.addEventListener('resize',()=>{ syncAuroraGhost(); syncPageNav(); });
+window.addEventListener('resize',()=>{ syncAuroraGhost(true); syncPageNav(); });
 /* ---------- 指针交互 ---------- */
 /* 取多边形上离 p 最近的一条具体边（世界坐标 tol） */
 function polyEdgeNear(p, tol){
@@ -3511,25 +4219,358 @@ function sameAngleTarget(a,b){
   if(a.__edgeOf&&b.__edgeOf) return a.__edgeOf===b.__edgeOf&&a.__edgeIndex===b.__edgeIndex;
   return false;
 }
-/* 触摸防误触：只允许首指 / 触控笔；已有触摸点时，新加入的触摸点全部拦截。
-   第二个手指不会再触发捏合缩放，也不会误画。 */
-function blockExtraTouch(e){
-  if(!e || e.pointerType!=='touch') return false;
-  const activeTouch=[...ptrs.values()].some(v=>v&&v.touch);
-  if(!e.isPrimary || activeTouch){
-    if(e.cancelable) e.preventDefault();
-    try{ e.stopPropagation(); }catch(_){}
-    return true;
-  }
-  return false;
+/* ---------- touch 接触面积观察（处理手掌“缓慢摊开”） ---------- */
+function createTouchRecord(e,state){
+  const m=touchMetricsOf(e);
+  return {
+    id:e.pointerId, x:e.clientX, y:e.clientY, downX:e.clientX, downY:e.clientY,
+    mouse:false, touch:true, pen:false, pointerType:'touch', state,
+    downAt:performance.now(), timer:null, downEvent:e, buffered:[],
+    firstSide:m.side, checkSide:m.side, firstArea:m.area, lastM:m,
+    maxW:m.w, maxH:m.h, maxSide:m.side, maxArea:m.area,
+    travel:0, lastMoveAt:performance.now()
+  };
 }
+function absorbTouchMetrics(rec,e){
+  const m=touchMetricsOf(e);
+  rec.lastM=m;
+  if(m.w>rec.maxW) rec.maxW=m.w;
+  if(m.h>rec.maxH) rec.maxH=m.h;
+  if(m.side>rec.maxSide) rec.maxSide=m.side;
+  if(m.area>rec.maxArea) rec.maxArea=m.area;
+  return m;
+}
+function updateTouchMotion(rec,nx,ny,now){
+  const dx=nx-rec.x, dy=ny-rec.y;
+  const step=Math.hypot(dx,dy);
+  if(step>0) rec.travel += step;
+  rec.x=nx; rec.y=ny; rec.lastMoveAt=now||performance.now();
+}
+function touchSpeedOf(rec,now){
+  const elapsed=Math.max(1,(now||performance.now())-rec.downAt);
+  return rec.travel/elapsed;
+}
+function touchMoveDist(rec){
+  return Math.hypot(rec.x-rec.downX, rec.y-rec.downY);
+}
+function touchAreaChanged(rec){
+  return rec.maxArea > rec.firstArea * TOUCH_CLASSIFY.areaChangeRatio + 2;
+}
+function touchMuchLarger(a,b){
+  return a.maxArea > b.lastM.area * TOUCH_CLASSIFY.muchLargerArea ||
+         a.maxSide > b.lastM.side * TOUCH_CLASSIFY.muchLargerSide;
+}
+function isQualifiedFingerSize(rec){
+  return !isLargeRec(rec) && rec.maxSide >= TOUCH_AREA_LIMIT.maxSide * 0.22;
+}
+/* 长时间低速、几乎不动的接触 → 手掌支撑产生的小面积干扰 */
+function isSupportNoise(rec,now){
+  const elapsed=now-rec.downAt;
+  if(elapsed < TOUCH_CLASSIFY.classifyMs) return false;
+  if(touchSpeedOf(rec,now) >= TOUCH_CLASSIFY.lowSpeed) return false;
+  return touchMoveDist(rec) <= TOUCH_CLASSIFY.noiseMaxMove || elapsed >= TOUCH_CLASSIFY.noiseHoldMs;
+}
+function findPrimaryActiveTouch(){
+  for(const id of activeTouches){
+    const r=ptrs.get(id);
+    if(r && r.touch && r.state==='active') return r;
+  }
+  return null;
+}
+function pendingPeersOf(rec){
+  const out=[];
+  for(const r of pendingTouches.values()) if(r!==rec && r.state==='pending') out.push(r);
+  return out;
+}
+/* 在观察窗/移动中给 touch 定性：
+   ''       继续观察
+   'palm'   大面积/手掌 → 无效触控
+   'noise'  小面积支撑干扰 → 静默忽略
+   'pinch'  合格的第二指且确实在动 → 升级为双指缩放
+   'hold'   同尺寸但暂时静止 → 不打断主手指，再等等 */
+function classifyTouch(rec,now){
+  if(!rec || rec.state!=='pending') return '';
+  if(isLargeRec(rec)) return 'palm';
+  const elapsed=now-rec.downAt;
+  if(elapsed < TOUCH_CLASSIFY.classifyMs) return '';
+
+  /* pen 是主信号：触控笔活动期间，低速小接触就是支撑干扰，不参与绘制/缩放 */
+  if(activePens.size>0){
+    if(isSupportNoise(rec,now)) return 'noise';
+    return '';
+  }
+
+  let prim=findPrimaryActiveTouch();
+  /* 主手指其实是慢速摊开、面积持续变化的“假手指”（如手掌慢压下来先被确认），
+     新来的正常尺寸手指应当接管，而不是被它带偏 */
+  if(prim && isQualifiedFingerSize(rec) && touchMuchLarger(prim, rec) &&
+     prim.maxSide >= TOUCH_AREA_LIMIT.maxSide * TOUCH_CLASSIFY.preemptGhostSide &&
+     touchSpeedOf(prim,now) < TOUCH_CLASSIFY.lowSpeed && touchAreaChanged(prim)){
+    rejectTouchAsPalm(prim.id);
+    prim=findPrimaryActiveTouch();
+  }
+
+  if(prim){
+    const speed=touchSpeedOf(rec,now);
+    const move=touchMoveDist(rec);
+    const slow=speed < TOUCH_CLASSIFY.lowSpeed;
+    const muchLarger=touchMuchLarger(rec, prim);
+    const muchSmaller=rec.maxArea < prim.lastM.area * TOUCH_CLASSIFY.muchSmallerArea;
+    /* 情况一：先手指、后大面积触控。
+       第二根面积远大于第一根 + 运动速度很低 + 面积还在变化 → 直接判为无效触控 */
+    if(muchLarger && slow && (touchAreaChanged(rec) || elapsed >= TOUCH_CLASSIFY.classifyMs*1.7)){
+      return 'palm';
+    }
+    /* 小面积支撑干扰：明显小于主手指、几乎不动 → 静默忽略，不影响主笔迹 */
+    if(muchSmaller && slow && move <= TOUCH_CLASSIFY.noiseMaxMove){
+      return 'noise';
+    }
+    /* 同级别第二指：必须有明确位移才进入双指缩放；静止时只等待不打断主手指 */
+    if(move >= TOUCH_CLASSIFY.pinchArmMove && speed >= TOUCH_CLASSIFY.minPinchSpeed){
+      return 'pinch';
+    }
+    if(elapsed >= TOUCH_CLASSIFY.holdMs) return 'noise';
+    return 'hold';
+  }
+
+  /* 还没有活动主手指：比较同时待确认的 touch。
+     情况二：先放大面积触控，后放小面积手指 —— 大面积先被否决，小面积按正常单指处理 */
+  for(const other of pendingPeersOf(rec)){
+    if(!touchMuchLarger(other, rec)) continue;
+    if(isLargeRec(other) || touchAreaChanged(other) ||
+       (isQualifiedFingerSize(rec) && touchSpeedOf(other,now) < TOUCH_CLASSIFY.lowSpeed)){
+      rejectTouchAsPalm(other.id);
+    }
+  }
+  /* 自己若相对某个待确认的小手指明显偏大 + 低速 + 面积变化 → 自己是手掌 */
+  for(const other of pendingPeersOf(rec)){
+    if(touchMuchLarger(rec, other) && touchSpeedOf(rec,now) < TOUCH_CLASSIFY.lowSpeed && touchAreaChanged(rec)){
+      return 'palm';
+    }
+  }
+  return '';
+}
+function isLargeRec(rec){
+  return rec.maxW > TOUCH_AREA_LIMIT.maxWidth ||
+         rec.maxH > TOUCH_AREA_LIMIT.maxHeight ||
+         rec.maxSide > TOUCH_AREA_LIMIT.maxSide ||
+         rec.maxArea > TOUCH_AREA_LIMIT.maxArea;
+}
+function discardPendingTouch(rec){
+  if(!rec) return;
+  if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
+  pendingTouches.delete(rec.id);
+  rec.state='blocked';
+  rec.buffered=[];
+  blockedTouches.add(rec.id);
+}
+/* 撤销某个 touch 开启但尚未提交的交互（说明它其实是缓慢压下来的手掌） */
+function cancelTouchInteraction(){
+  const snap=touchSnap; touchSnap=null;
+  if(snap){
+    if(snap.shapes) shapes=snap.shapes;
+    if(snap.mats){ for(const pair of snap.mats){ if(pair[0] && pair[1]) pair[0].m=pair[1]; } }
+    if(snap.view){ view.x=snap.view.x; view.y=snap.view.y; view.k=snap.view.k; try{ syncZoom(); }catch(_){} }
+    if(snap.sel){ sel.clear(); snap.sel.forEach(k=>sel.add(k)); }
+  }
+  if(current) current=null;
+  if(pid!==null){ try{ cv.releasePointerCapture(pid); }catch(_){} }
+  pid=null; mode=null; act=null; marquee=null; snappedStart=null; snappedEnd=null; angleDrag=false;
+  try{ refreshProps(); }catch(_){}
+  render();
+}
+function snapshotTouchState(){
+  const mats=[];
+  for(const s of shapes){ if(s && Array.isArray(s.m)) mats.push([s, s.m.slice()]); }
+  touchSnap={shapes:shapes.slice(), mats, view:{x:view.x,y:view.y,k:view.k}, sel:new Set(sel)};
+}
+/* touch 被判定为手掌/大面积：本次接触内永久忽略，并撤销它已经产生的任何交互 */
+function rejectTouchAsPalm(id){
+  const rec=ptrs.get(id);
+  if(rec){
+    if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
+    pendingTouches.delete(id);
+    rec.state='blocked';
+    rec.buffered=[];
+  }
+  blockedTouches.add(id);
+  activeTouches.delete(id);
+  if(pinch && (activeTouches.size<2 || activePens.size>0)){
+    pinch=null;
+    if(pid===null) cv.style.cursor=toolCursor();
+  }
+  if(pid===id) cancelTouchInteraction();
+}
+function handleTouchPointerDown(e){
+  const id=e.pointerId;
+  if(el_isTouchBlocked(id)) return;
+  if(e.cancelable){ try{ e.preventDefault(); }catch(_){} }
+  if(ptrs.has(id)) return;
+  const im=getInputMode();
+
+  /* 模式「关闭防误触」：不做面积拦截、不加观察窗；触摸按普通指针对待，两指仍可缩放 */
+  if(im==='off'){
+    const rec=createTouchRecord(e,'active');
+    rec.becameActiveAt=performance.now();
+    ptrs.set(id, rec);
+    activeTouches.add(id);
+    if(activeTouches.size>=2){
+      if(activeTouches.size===2 && activePens.size===0) startPinch();
+      return;
+    }
+    if(activePens.size>0) return;              // 笔正在写：这一指只跟踪，不抢进行中的笔迹
+    beginPointerInteraction(e);
+    return;
+  }
+
+  const rec=createTouchRecord(e,'pending');
+  ptrs.set(id, rec);
+  /* 1) 落指瞬间已经是大面积 → 立即判为手掌，不绘制、不进集合、不缩放 */
+  if(isLargeRec(rec)){
+    rec.state='blocked';
+    blockedTouches.add(id);
+    return;
+  }
+  /* 模式「手指优先」：手指落下时若笔还在写，先落定笔迹并让笔退出，由手指接管 */
+  if(im==='touch' && activePens.size>0){
+    settleActiveInteraction();
+    activePens.clear();
+    pinch=null;
+    cv.style.cursor=toolCursor();
+  }
+  /* 模式「笔优先」：手指不落笔，只跟踪接触尺寸；两根合格手指才进入缩放 */
+  if(im==='pen'){
+    if(activeTouches.size>=2){
+      rec.state='blocked';
+      blockedTouches.add(id);
+      return;
+    }
+    rec.state='active';
+    rec.becameActiveAt=performance.now();
+    activeTouches.add(id);
+    if(activePens.size===0 && activeTouches.size>=2) startPinch();
+    return;
+  }
+  /* 2) 已经有两根手指（活动或观察中）→ 第三指直接忽略 */
+  if(activeTouches.size + pendingTouches.size >= 2){
+    rec.state='blocked';
+    blockedTouches.add(id);
+    return;
+  }
+  /* 3) 先进入观察窗：等接触面积“摊开”稳定后再确认是手指 */
+  pendingTouches.set(id, rec);
+  if(activePens.size===0){
+    rec.timer=setTimeout(()=>evaluatePendingTouch(id), TOUCH_TIMING.confirmMs);
+  }
+}
+function el_isTouchBlocked(id){
+  return blockedTouches.has(id) || activeTouches.has(id);
+}
+function maybeQuickConfirmTouch(rec, now){
+  const elapsed=now-rec.downAt;
+  if(elapsed < TOUCH_TIMING.quickMs) return false;
+  /* 面积仍在明显增大（手掌/掌侧在摊开）时不允许提前确认 */
+  if(rec.lastM.side > rec.firstSide * TOUCH_TIMING.growthTol + 2) return false;
+  return Math.hypot(rec.x-rec.downX, rec.y-rec.downY) >= TOUCH_TIMING.quickMove;
+}
+function evaluatePendingTouch(id){
+  const rec=ptrs.get(id);
+  if(!rec || rec.state!=='pending') return;
+  rec.timer=null;
+  if(isLargeRec(rec)){ rejectTouchAsPalm(id); return; }  // 观察期间面积越线 → 手掌
+  if(activePens.size>0) return;                           // 等 pen 抬起后再处理
+  const now=performance.now();
+  if(activeTouches.size>=2){ discardPendingTouch(rec); return; }
+  /* 先做多指/支撑干扰定性 */
+  const role=classifyTouch(rec, now);
+  if(role==='palm'){ rejectTouchAsPalm(id); return; }
+  if(role==='noise'){ discardPendingTouch(rec); return; }
+  if(role==='pinch'){ promotePendingTouch(rec); return; }
+  if(role==='hold'){
+    /* 同尺寸的第二指还没移动：不打断主手指，继续等待它动起来或超时判干扰 */
+    rec.timer=setTimeout(()=>evaluatePendingTouch(id), Math.max(30, Math.min(TOUCH_TIMING.extendMs, 60)));
+    return;
+  }
+  const old=rec.checkSide;
+  const grew = rec.lastM.side > old * TOUCH_TIMING.growthTol + 2;
+  if(grew && (now-rec.downAt) < TOUCH_TIMING.maxWaitMs){
+    rec.checkSide=rec.lastM.side;                         // 还在摊开：延长观察
+    rec.timer=setTimeout(()=>evaluatePendingTouch(id), TOUCH_TIMING.extendMs);
+    return;
+  }
+  promotePendingTouch(rec);
+}
+/* 观察通过：确认这根 touch 是小面积手指 */
+function promotePendingTouch(rec, noStart){
+  if(!rec || rec.state!=='pending') return;
+  if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
+  if(isLargeRec(rec)){ rejectTouchAsPalm(rec.id); return; }
+  pendingTouches.delete(rec.id);
+  if(!noStart && activeTouches.size>=2){ discardPendingTouch(rec); return; }
+  rec.state='active';
+  rec.becameActiveAt=performance.now();
+  activeTouches.add(rec.id);
+  const buffered=rec.buffered; rec.buffered=[];
+  if(activePens.size>0) return;           // pen 活动期间仅跟踪，不绘制不缩放
+  if(noStart) return;                     // pen 抬起后的跟踪恢复（不凭空接着画）
+  if(activeTouches.size>=2){              // 确认第二指确实是手指 → 双指缩放
+    startPinch();
+    return;
+  }
+  /* 单指：回放观察窗内缓冲的落指/移动事件，起笔不丢开头 */
+  snapshotTouchState();
+  beginPointerInteraction(rec.downEvent);
+  if(pid!==rec.id){ touchSnap=null; return; }
+  for(const ev of buffered){
+    if(rec.state!=='active') break;
+    if(pid!==rec.id) break;
+    processPointerMove(ev, true);
+  }
+}
+/* pen 抬起后：统一结算等待中的 touch（小面积跟踪/两指恢复缩放，大面积丢弃） */
+function resolvePendingTouchesAfterPen(){
+  if(activePens.size>0) return;
+  const now=performance.now();
+  for(const rec of [...pendingTouches.values()]){
+    if(rec.state!=='pending') continue;
+    if(isLargeRec(rec)){ rejectTouchAsPalm(rec.id); continue; }
+    if(isSupportNoise(rec, now)){ discardPendingTouch(rec); continue; }
+    if(activeTouches.size>=2){ discardPendingTouch(rec); continue; }
+    promotePendingTouch(rec, true);
+  }
+  if(activeTouches.size>=2) startPinch();
+}
+/* 笔/手指/鼠标按 pointerType 分流：
+   - pen 永远优先：立即绘制，活动期间所有 touch 只观察不绘制、不缩放，笔抬起后才结算
+   - touch 仅在完成面积观察且 activePens 为空时允许：1 指绘制，2 指缩放
+   - mouse 按原逻辑绘制
+   不再按“第一根/第二根 pointer”做顺序判断。 */
 cv.addEventListener('pointerdown',e=>{
   if(e.button!==undefined && e.button>0) return;
-  if(blockExtraTouch(e)) return;
+  const ptype = e.pointerType || 'mouse';
+  if(ptype === 'touch'){ handleTouchPointerDown(e); return; }
   if(ptrs.has(e.pointerId)) return;
-  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, mouse:e.pointerType==='mouse', touch:e.pointerType==='touch'});
-  if(ptrs.size===2 && ![...ptrs.values()].some(v=>v.mouse||v.touch)){ startPinch(); return; }
-  if(ptrs.size>2) return;
+  if(ptype === 'pen'){
+    const im = getInputMode();
+    /* 手指优先：手指正在操作（含观察中）时，笔暂时让位，不绘制也不进入集合 */
+    if(im === 'touch' && (activeTouches.size > 0 || pendingTouches.size > 0)) return;
+    /* 关闭防误触：已有手指在画时不抢占，等手指抬起 */
+    const cur = pid!==null ? ptrs.get(pid) : null;
+    if(im === 'off' && cur && cur.touch) return;
+    /* 触控笔：默认永远优先绘制；若此前有 touch 在画或正在缩放，立即接管 */
+    if(activePens.size === 0) takeOverForPen();
+    activePens.add(e.pointerId);
+    ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, mouse:false, touch:false, pen:true, pointerType:'pen'});
+    if(activePens.size > 1) return;            // 已有 pen 在画，忽略额外的 pen
+  } else {
+    const cur = pid!==null ? ptrs.get(pid) : null;
+    /* 手指优先：任何活动的 touch 都优先于笔；笔/鼠标不抢占进行中的触摸 */
+    if(getInputMode()==='touch' && cur && cur.touch) return;
+    ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, mouse:ptype==='mouse', touch:false, pen:false, pointerType:ptype});
+  }
+  beginPointerInteraction(e);
+});
+function beginPointerInteraction(e){
   if(pid!==null) return;
   if(editing) commitText();
   if(markEdit) commitMark();
@@ -3663,7 +4704,7 @@ cv.addEventListener('pointerdown',e=>{
   mode='marquee'; act={a:p,b:p};
   marquee={a:p,b:p};
   render();
-});
+}
 
 cv.addEventListener('dblclick',e=>{
   const p=pt(e);
@@ -3734,20 +4775,51 @@ function startHandle(s,h,p){
   }
 }
 
-window.addEventListener('pointermove',e=>{
-  if(ptrs.has(e.pointerId)) ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,mouse:e.pointerType==='mouse'});
-  if(e.pointerType==='mouse' && eraserActive()){ hoverS=ptS(e); render(); }
-  if(pinch && ptrs.size>=2){
-    const a=[...ptrs.values()];
-    const r=cv.getBoundingClientRect();
-    const d=Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y)||1;
-    const mid=[(a[0].x+a[1].x)/2-r.left, (a[0].y+a[1].y)/2-r.top];
-    const k2=clampK(pinch.k0*(d/pinch.d));
-    view.k=k2;
-    view.x=mid[0]-pinch.wmid[0]*k2;
-    view.y=mid[1]-pinch.wmid[1]*k2;
-    clampView();
-    syncZoom(); render(); return;
+function processPointerMove(e, replay){
+  const ptype = e.pointerType || 'mouse';
+  if(ptype==='touch'){
+    const id=e.pointerId;
+    if(blockedTouches.has(id)) return;
+    const trec=ptrs.get(id);
+    if(!trec || !trec.touch) return;
+    const now=performance.now();
+    if(!replay){
+      updateTouchMotion(trec, e.clientX, e.clientY, now);
+      absorbTouchMetrics(trec,e);
+      /* 接触面积缓慢增大并越线：判为手掌，撤销它的交互并永久忽略本次接触
+         （关闭防误触模式下不做面积拦截） */
+      if(getInputMode()!=='off' && isLargeRec(trec)){ rejectTouchAsPalm(id); return; }
+    }
+    if(trec.state==='pending'){
+      trec.buffered.push(e);
+      const role=classifyTouch(trec, now);
+      if(role==='palm'){ rejectTouchAsPalm(id); return; }
+      if(role==='noise'){ discardPendingTouch(trec); return; }
+      if(role==='pinch'){ promotePendingTouch(trec); return; }
+      if(role==='hold') return;
+      if(activePens.size===0 && maybeQuickConfirmTouch(trec, now)) evaluatePendingTouch(id);
+      return;
+    }
+    if(trec.state!=='active') return;
+    if(activePens.size>0) return;               // pen 活动期间 touch 移动一律忽略
+  } else {
+    const rec = ptrs.get(e.pointerId);
+    if(rec){ rec.x=e.clientX; rec.y=e.clientY; }  // 保留 pointerType/touch/pen 标记，避免被覆盖丢失
+    if(ptype==='mouse' && eraserActive()){ hoverS=ptS(e); render(); }
+  }
+  if(pinch && activeTouches.size>=2 && activePens.size===0 && ptype==='touch'){
+    const a=[...activeTouches].slice(0,2).map(id=>ptrs.get(id)).filter(Boolean);
+    if(a.length>=2){
+      const r=cv.getBoundingClientRect();
+      const d=Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y)||1;
+      const mid=[(a[0].x+a[1].x)/2-r.left, (a[0].y+a[1].y)/2-r.top];
+      const k2=clampK(pinch.k0*(d/pinch.d));
+      view.k=k2;
+      view.x=mid[0]-pinch.wmid[0]*k2;
+      view.y=mid[1]-pinch.wmid[1]*k2;
+      clampView();
+      syncZoom(); render(); return;
+    }
   }
   if(mode==='pan'){
     const st=ptS(e);
@@ -3863,16 +4935,49 @@ window.addEventListener('pointermove',e=>{
   if(mode==='marquee'){
     act.b=p; marquee={a:act.a,b:p}; render(); return;
   }
-});
+}
+window.addEventListener('pointermove', processPointerMove);
 
 function endPointer(e){
-  if(e) ptrs.delete(e.pointerId);
-  if(pinch && ptrs.size<2){
-    pinch=null;
-    if(pid===null && !mode) cv.style.cursor=toolCursor();
+  const id = e ? e.pointerId : null;
+  const isUp = !e || e.type==='pointerup';
+  const wasPen = id!==null && activePens.has(id);
+  const rec = id!==null ? ptrs.get(id) : null;
+  /* 观察窗内就抬手：轻点/快速落笔按当前小面积确认并完成；已变大则按手掌丢弃 */
+  if(rec && rec.touch && rec.state==='pending'){
+    if(e) absorbTouchMetrics(rec,e);
+    if(isLargeRec(rec)){
+      rejectTouchAsPalm(id);
+    } else if(isUp && activePens.size===0 && activeTouches.size===0 && pendingTouches.size<=1){
+      promotePendingTouch(rec);
+    } else {
+      discardPendingTouch(rec);
+    }
   }
-  if(pid===null||(e&&e.pointerId!==pid)) return;
+  if(id!==null){
+    const r=ptrs.get(id);
+    if(r && r.timer){ clearTimeout(r.timer); r.timer=null; }
+    pendingTouches.delete(id);
+    blockedTouches.delete(id);
+    ptrs.delete(id);
+    activePens.delete(id);
+    activeTouches.delete(id);
+  }
+  if(pinch && (activeTouches.size<2 || activePens.size>0)){
+    pinch=null;
+    if(pid===null) cv.style.cursor=toolCursor();
+  }
+  /* pen 抬起后：统一结算等待中的 touch；若仍有两指按在屏幕上，才允许恢复触摸缩放（单指不会凭空接着画） */
+  if(wasPen && activePens.size===0){
+    resolvePendingTouchesAfterPen();
+    if(activeTouches.size>=2){
+      startPinch();
+      return;
+    }
+  }
+  if(pid===null||(id!==null && id!==pid)) return;
   pid=null;
+  touchSnap=null;
   if(mode==='pan'){
     mode=null; act=null; cv.style.cursor='grab'; render(); return;
   }
@@ -3932,7 +5037,15 @@ function endPointer(e){
   }
   mode=null; act=null; render();
 }
-cv.addEventListener('pointerleave',()=>{ if(hoverS){ hoverS=null; render(); } });
+cv.addEventListener('pointerleave',e=>{
+  if(hoverS){ hoverS=null; render(); }
+  /* 未捕获的指针离开画布：从 activePens/activeTouches 移除，避免集合残留卡死后续绘制 */
+  if(e && e.pointerId!==undefined){
+    let captured=false;
+    try{ captured = !!(cv.hasPointerCapture && cv.hasPointerCapture(e.pointerId)); }catch(_){}
+    if(!captured) untrackPointerId(e.pointerId);
+  }
+});
 window.addEventListener('pointerup',endPointer);
 window.addEventListener('pointercancel',endPointer);
 
@@ -4684,18 +5797,19 @@ function syncFileUI(){
   const hf=document.getElementById('hFile');
   if(hf){
     hf.classList.toggle('show',!!fileBind);
-    hf.textContent=fileBind?((pre.onlyFile&&fileBind.kind!=='manual'?'仅文件 · ':'已存文件 · ')+fileBind.name):'';
+    hf.textContent=fileBind?((pre.onlyFile&&fileBind.kind!=='manual'
+      ? uiL('仅文件 · ','File only · '):uiL('已存文件 · ','Saved to file · '))+fileBind.name):'';
   }
   const hint=document.getElementById('fHint');
   if(hint){
     hint.textContent=fileBind
       ? (fileBind.kind==='manual'
-          ? '手动保存：'+fileBind.name
-          : (pre.onlyFile?'只写入：'+fileBind.name:'本机 + 文件：'+fileBind.name))
-      : '目前只存在本机存储';
+          ? uiL('手动保存：','Manual save: ')+fileBind.name
+          : (pre.onlyFile?uiL('只写入：','Writes to: ')+fileBind.name:uiL('本机 + 文件：','Local + file: ')+fileBind.name))
+      : uiL('目前只存在本机存储','Currently saved locally only');
   }
   const b=document.getElementById('fBind');
-  if(b){ b.textContent=fileBind?'取消绑定':'绑定文件…'; b.classList.toggle('on',!!fileBind); }
+  if(b){ b.textContent=fileBind?uiL('取消绑定','Unbind'):uiL('绑定文件…','Bind file…'); b.classList.toggle('on',!!fileBind); }
   const o=document.getElementById('fOnly');
   if(o){ o.classList.toggle('on',!!pre.onlyFile); o.disabled=!fileBind || fileBind.kind==='manual'; }
 }
@@ -4880,7 +5994,38 @@ function openSaveMenu(btn){
 
 /* ---------- 设置 ---------- */
 const setPanel=document.getElementById('settings');
-function toggleSettings(){ setPanel.classList.toggle('show'); syncSettings(); }
+/* 设置作为独立一页，挂到 body 顶层，避免被画布库 / 舞台的层叠上下文压住 */
+if(setPanel && setPanel.parentNode!==document.body) document.body.appendChild(setPanel);
+function uiL(zh,en){ try{ return localStorage.getItem('sketch.lang')==='en'?en:zh; }catch(_){ return zh; } }
+const INPUT_MODES={
+  auto:{name:'自动', en:'Auto',
+    desc:'笔与手指智能分流：触控笔永远优先，手指在无笔活动时单指绘制、双指缩放，大面积手掌会被拦截。',
+    descEn:'Smart pen/touch routing: the pen always wins; with no pen active, one finger draws and two pinch to zoom; palm-sized touches are blocked.'},
+  pen:{name:'笔优先', en:'Pen first',
+    desc:'以触控笔 / 鼠标绘制为主；手指触摸不会落笔，只保留双指缩放与平移，适合握笔时手掌频繁贴屏。',
+    descEn:'Drawing is for pen / mouse; finger touches never draw, only two-finger pinch and pan — suited to resting the palm while holding a pen.'},
+  touch:{name:'手指优先', en:'Touch first',
+    desc:'触摸优先响应：手指操作期间触控笔暂时让位，手指抬起后恢复；大面积手掌仍按阈值拦截。',
+    descEn:'Touch responds first: the pen yields while a finger is down and resumes when lifted; palm-sized touches are still blocked.'},
+  off:{name:'关闭防误触', en:'Palm rejection off',
+    desc:'关闭面积拦截与观察延时，所有触摸立即响应；手掌或大面积接触可能产生误画。',
+    descEn:'Turns off area blocking and the observation delay; every touch responds at once, so a palm may leave stray marks.'}
+};
+function uiModeName(m){ const d=INPUT_MODES[m]; return d ? uiL(d.name,d.en) : ''; }
+function uiModeDesc(m){ const d=INPUT_MODES[m]; return d ? uiL(d.desc,d.descEn) : ''; }
+let setSheetDrag=null;
+function resetSetSheetDrag(){
+  setSheetDrag=null;
+  const sheet=setPanel.querySelector('.setSheet');
+  if(sheet){ sheet.style.transition=''; sheet.style.transform=''; }
+}
+function toggleSettings(force){
+  const open = typeof force==='boolean' ? force : !setPanel.classList.contains('show');
+  setPanel.classList.toggle('show', open);
+  setPanel.setAttribute('aria-hidden', open?'false':'true');
+  resetSetSheetDrag();
+  if(open) syncSettings();
+}
 function syncSettings(){
   document.querySelectorAll('#setSize .chip').forEach(b=>b.classList.toggle('on', b.dataset.sz===pre.size));
   document.querySelectorAll('#setBg .bgsw').forEach(b=>b.classList.toggle('on', b.dataset.bg===pre.bg));
@@ -4889,7 +6034,135 @@ function syncSettings(){
     b.classList.toggle('on', !!pg && (!!pg.bounded)===(b.dataset.bt==='1')));
   const ink=document.getElementById('inkSw');
   ink.style.background=(THEMES[pre.bg]||THEMES.white).ink;
+  syncInputSettingsUI();
 }
+/* 阈值滑块 + 可视化：实时把毫米阈值映射到 SVG 边界与状态提示 */
+function updateTouchRangeVisual(mm){
+  mm=clampTouchLimit(mm);
+  const range=document.getElementById('ttRange');
+  const pct=((mm-TOUCH_LIMIT_MIN_MM)/(TOUCH_LIMIT_MAX_MM-TOUCH_LIMIT_MIN_MM))*100;
+  if(range){
+    if(Number(range.value)!==mm) range.value=mm;
+    range.style.setProperty('--p', pct.toFixed(1)+'%');
+  }
+  const valEl=document.getElementById('ttVal');
+  if(valEl) valEl.textContent=mm+' mm';
+  const bound=document.getElementById('ttBoundG');
+  if(bound) bound.setAttribute('transform','scale('+(mm/60).toFixed(4)+')');
+  const svg=document.getElementById('ttViz');
+  const tight=mm<28, loose=mm>46, extreme=(mm<18 || mm>54);
+  if(svg){
+    svg.classList.toggle('warn', (tight||loose) && !extreme);
+    svg.classList.toggle('danger', extreme);
+    svg.classList.toggle('tight', tight);
+  }
+  const lgT=document.getElementById('ttLgThumb');
+  if(lgT) lgT.classList.toggle('bad', tight);
+  const cap=document.getElementById('ttCap');
+  const ar=(mm*mm*0.831/100).toFixed(1);
+  if(cap) cap.textContent=uiL('单边拦截 '+mm+'mm · 面积上限 '+ar+'cm²','Edge limit '+mm+'mm · max area '+ar+'cm²');
+  const hint=document.getElementById('ttHint');
+  if(hint){
+    let cls='', msg='';
+    if(mm<18){ cls='danger'; msg=uiL('阈值过小：正常手指也可能被误判拦截，几乎无法用手指绘画。','Too small: even normal fingers may be blocked, making finger drawing nearly impossible.'); }
+    else if(mm<28){ cls='warn'; msg=uiL('偏严格：接近或低于拇指接触尺寸（约 25mm），大拇指绘画可能被拦截。','Strict: close to or below thumb size (~25 mm); thumb drawing may be blocked.'); }
+    else if(mm<=46){ msg=uiL('推荐区间：手指 / 拇指可自由绘制，手掌与拳面（约 46mm）会被拦截。','Recommended: fingers and thumbs draw freely; palms and fists (~46 mm) are blocked.'); }
+    else if(mm<=54){ cls='warn'; msg=uiL('偏宽松：手掌边缘的小面积接触可能漏过并产生误画。','Loose: small edge-of-palm contacts may slip through and mark the canvas.'); }
+    else { cls='danger'; msg=uiL('过于宽松：大面积手掌也可能被放行，容易误触。','Too loose: even large palm contacts may pass, causing accidental marks.'); }
+    hint.textContent=msg;
+    hint.className='setHint'+(cls?' '+cls:'');
+  }
+}
+function syncInputSettingsUI(){
+  const mode=getInputMode();
+  document.querySelectorAll('#setInputMode .imOpt').forEach(b=>{
+    const on=b.dataset.im===mode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on?'true':'false');
+  });
+  const tag=document.getElementById('setInputTag');
+  if(tag) tag.textContent=uiModeName(mode);
+  const desc=document.getElementById('setInputDesc');
+  if(desc) desc.textContent=uiModeDesc(mode);
+  const mm=clampTouchLimit(pre.touchLimitMm);
+  const range=document.getElementById('ttRange');
+  if(range && document.activeElement!==range) range.value=mm;
+  updateTouchRangeVisual(mm);
+}
+function resetInputTrackingForModeChange(){
+  for(const rec of pendingTouches.values()){ if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; } }
+  pendingTouches.clear();
+  blockedTouches.clear();
+  activeTouches.clear();
+  activePens.clear();
+  ptrs.clear();
+  pinch=null;
+}
+(function initSettingsPageUI(){
+  const sheet=setPanel.querySelector('.setSheet');
+  const closeBtn=document.getElementById('settingsClose');
+  if(closeBtn) closeBtn.addEventListener('click',()=>toggleSettings(false));
+  const mask=setPanel.querySelector('.setMask');
+  if(mask) mask.addEventListener('click',()=>toggleSettings(false));
+
+  /* 输入模式选择 */
+  document.querySelectorAll('#setInputMode .imOpt').forEach(b=>{
+    b.addEventListener('click',()=>{
+      const m=b.dataset.im;
+      if(!INPUT_MODES[m]) return;
+      pre.inputMode=m;
+      savePrefs();
+      resetInputTrackingForModeChange();
+      syncSettings();
+      render();
+      toast(uiL('输入模式：','Input mode: ')+uiModeName(m));
+    });
+  });
+
+  /* 触摸面积阈值滑块 */
+  const range=document.getElementById('ttRange');
+  if(range){
+    const apply=()=>{
+      const v=applyTouchAreaThreshold(+range.value);
+      updateTouchRangeVisual(v);
+      savePrefs();
+      try{ resetInputTrackingForModeChange(); }catch(_){}
+    };
+    range.addEventListener('input',apply);
+    range.addEventListener('change',apply);
+  }
+
+  /* 顶部标题 / 把手：下滑关闭面板 */
+  const head=setPanel.querySelector('.setHead');
+  const grip=setPanel.querySelector('.setGrip');
+  const onDown=e=>{
+    if(!setPanel.classList.contains('show')) return;
+    if(e.target && e.target.closest && e.target.closest('button')) return;
+    setSheetDrag={id:e.pointerId, y:e.clientY, t:performance.now(), dy:0};
+    if(sheet){ sheet.style.transition='none'; sheet.style.transform='translate(-50%,0)'; }
+    try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){}
+  };
+  const onMove=e=>{
+    if(!setSheetDrag || e.pointerId!==setSheetDrag.id) return;
+    const dy=Math.max(0, e.clientY-setSheetDrag.y);
+    setSheetDrag.dy=dy;
+    if(sheet) sheet.style.transform='translate(-50%,'+dy+'px)';
+  };
+  const onUp=e=>{
+    if(!setSheetDrag || (e && e.pointerId!==setSheetDrag.id)) return;
+    const dy=setSheetDrag.dy, dt=Math.max(1, performance.now()-setSheetDrag.t), v=dy/dt;
+    if(sheet){ sheet.style.transition=''; sheet.style.transform=''; }
+    setSheetDrag=null;
+    if(dy>96 || (dy>24 && v>0.55)) toggleSettings(false);
+  };
+  [head,grip].forEach(el=>{
+    if(!el) return;
+    el.addEventListener('pointerdown',onDown);
+    el.addEventListener('pointermove',onMove);
+    el.addEventListener('pointerup',onUp);
+    el.addEventListener('pointercancel',onUp);
+  });
+})();
 /* 无限 <-> 有限 画布切换（按页生效） */
 function setBounded(on){
   if(curLib<0){ toast('先在画布库中打开一页'); return; }
@@ -4992,6 +6265,8 @@ function applyTheme(key){
   nr.setProperty('--panel-bg',th.panel);
   nr.setProperty('--hl', th.dark?'#7fa3ff':'#2f6bff');
   document.querySelector('meta[name="theme-color"]').setAttribute('content',th.bg);
+  document.documentElement.dataset.uiDark = th.dark ? '1' : '0';
+  document.documentElement.dataset.theme = key;
   pre.bg=key; curThemeKey=key;
   // logo 与字迹跟随背景：黑 / 绿底用白字迹，白底用黑字迹（覆盖整个画布库）
   applyBrand(key);
@@ -5011,9 +6286,10 @@ document.querySelectorAll('#setBg .bgsw').forEach(b=>{
 });
 document.addEventListener('pointerdown',e=>{
   if(!setPanel.classList.contains('show')) return;
-  if(setPanel.contains(e.target)) return;
-  if(e.target.closest && e.target.closest('[title="设置"]')) return;
-  setPanel.classList.remove('show');
+  /* 独立设置页：点击卡片/面板外（遮罩）关闭；点击面板内部不关闭 */
+  if(e.target && e.target.closest && e.target.closest('#settings .setSheet')) return;
+  if(e.target && e.target.closest && e.target.closest('[title="设置"]')) return;
+  toggleSettings(false);
 },true);
 
 /* ---------- 键盘 ---------- */
@@ -5080,6 +6356,7 @@ function toast(msg){
 
 /* ---------- 初始化 ---------- */
 loadPrefs();
+applyTouchAreaThreshold(pre.touchLimitMm);
 loadLibs();
 applySize(pre.size);
 applyTheme(pre.bg);
@@ -5750,15 +7027,18 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
 #auroraGhost
 {
   position: absolute; left: 0; top: 0; width: 38px; height: 38px; border-radius: 10px;
-  z-index: 0; pointer-events: none; opacity: 0; transform: translateX(0);
+  z-index: 0; pointer-events: none; opacity: 0; transform: none;
   background: linear-gradient(115deg, #2a55d4 0%, #0b7f5a 48%, #7a35d0 100%);
   background-size: 220% 220%;
   box-shadow: 0 5px 16px rgba(42, 85, 212, .28), inset 0 1px 1px rgba(255, 255, 255, .38), inset 0 -1px 1px rgba(0, 0, 0, .14);
-  transition: transform .44s cubic-bezier(.22, 1, .36, 1), width .3s cubic-bezier(.22, 1, .36, 1),
-    height .3s cubic-bezier(.22, 1, .36, 1), top .3s cubic-bezier(.22, 1, .36, 1),
-    opacity .22s ease, border-radius .3s ease;
   animation: ghostFlow 7s ease-in-out infinite;
-  will-change: transform;
+  will-change: left, top, width, height, opacity;
+}
+#auroraLiquid
+{
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  z-index: 1; pointer-events: none; overflow: visible; display: none;
+  shape-rendering: geometricPrecision;
 }
 #auroraGhost::after
 {
@@ -5775,7 +7055,7 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
 #bar .tb { position: relative; z-index: 2; }
 html.aur #bar .tb.on, html.aur #bar .tb.on:hover
 {
-  background: transparent !important; color: #fff !important; border-color: transparent !important;
+  background: transparent !important; color: #fff !important; border: 0 !important;
   box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   overflow: visible;
 }
@@ -5783,7 +7063,16 @@ html.aur #bar .tb.on::before { display: none !important; content: none !importan
 html.aur #bar .tb.on svg { stroke: #fff !important; color: #fff !important; }
 html.aur #bar .tb.on .v2tg { color: #fff !important; }
 html.aur #bar .tb.on .caret::before { border-color: #fff !important; opacity: .92; }
-html:not(.aur) #auroraGhost { display: none; }
+html:not(.aur) #auroraGhost, html:not(.aur) #auroraLiquid { display: none !important; }
+/* 图标颜色跟随液流：旧图标等液体抽离后再褪色，新图标等流体覆盖后再变白 */
+html.aur #bar .tb svg, html.aur #bar .tb .v2tg, html.aur #bar .tb .caret::before
+{
+  transition: stroke .12s ease .19s, color .12s ease .19s, border-color .12s ease .19s;
+}
+html.aur #bar .tb.on svg, html.aur #bar .tb.on .v2tg, html.aur #bar .tb.on .caret::before
+{
+  transition: stroke .12s ease .23s, color .12s ease .23s, border-color .12s ease .23s;
+}
 
 /* 极光底上的文字 / 图标强制高对比 */
 html.aur .ti.on, html.aur .ti.on svg, html.aur .chip.on, html.aur .wb.on,
@@ -5911,6 +7200,462 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
   #inkDot { right: calc(12px + 46px + 6px); }
   #zoomChip { right: 12px; }
 }
+
+/* ============================================================
+   极光玻璃设计语言统一：设置页 / DSL 输入页 / 字典 / 格式条
+   仅在 html.aur 开启时生效；深浅背景自动切换磨砂玻璃底色
+   ============================================================ */
+html.aur
+{
+  --aglass-hi: rgba(255, 255, 255, .80);
+  --aglass-lo: rgba(243, 247, 255, .62);
+  --aglass-card: rgba(255, 255, 255, .44);
+  --aglass-card-hi: rgba(255, 255, 255, .66);
+  --aglass-field: rgba(255, 255, 255, .56);
+  --aglass-field-hi: rgba(255, 255, 255, .80);
+  --aglass-line: rgba(255, 255, 255, .62);
+  --aglass-line-soft: rgba(255, 255, 255, .36);
+  --aglass-sheen: rgba(255, 255, 255, .40);
+  --aglass-track: rgba(255, 255, 255, .52);
+  --aglass-thumb: #ffffff;
+  --aglass-solid: rgba(248, 250, 255, .58);
+  --aglass-solid-strong: rgba(250, 252, 255, .95);
+}
+html.aur[data-ui-dark="1"]
+{
+  --aglass-hi: rgba(37, 40, 58, .82);
+  --aglass-lo: rgba(20, 22, 36, .70);
+  --aglass-card: rgba(255, 255, 255, .075);
+  --aglass-card-hi: rgba(255, 255, 255, .13);
+  --aglass-field: rgba(255, 255, 255, .10);
+  --aglass-field-hi: rgba(255, 255, 255, .18);
+  --aglass-line: rgba(255, 255, 255, .34);
+  --aglass-line-soft: rgba(255, 255, 255, .14);
+  --aglass-sheen: rgba(255, 255, 255, .08);
+  --aglass-track: rgba(255, 255, 255, .15);
+  --aglass-thumb: #f4f7ff;
+  --aglass-solid: rgba(19, 21, 33, .64);
+  --aglass-solid-strong: rgba(20, 22, 36, .94);
+}
+html.aur[data-theme="board"]
+{
+  --aglass-hi: rgba(30, 64, 56, .84);
+  --aglass-lo: rgba(19, 47, 42, .74);
+  --aglass-solid: rgba(21, 49, 43, .64);
+  --aglass-solid-strong: rgba(22, 51, 45, .94);
+}
+
+/* ---------- 设置页：极光玻璃独立页 ---------- */
+html.aur #settings .setMask
+{
+  background:
+    radial-gradient(78% 62% at 14% 100%, rgba(47, 107, 255, .24), transparent 62%),
+    radial-gradient(64% 56% at 88% 92%, rgba(162, 89, 230, .22), transparent 64%),
+    radial-gradient(58% 42% at 52% 0%, rgba(23, 166, 115, .13), transparent 66%),
+    rgba(12, 16, 34, .34);
+  -webkit-backdrop-filter: blur(9px) saturate(135%);
+  backdrop-filter: blur(9px) saturate(135%);
+}
+html.aur #settings .setSheet
+{
+  background:
+    radial-gradient(92% 58% at 0% 0%, rgba(47, 107, 255, .22), transparent 58%),
+    radial-gradient(78% 52% at 100% 4%, rgba(162, 89, 230, .20), transparent 60%),
+    radial-gradient(95% 46% at 55% 100%, rgba(23, 166, 115, .17), transparent 62%),
+    linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo));
+  border: 1px solid var(--aglass-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .58),
+    inset 0 0 0 1px rgba(255, 255, 255, .12),
+    0 -14px 70px rgba(30, 70, 190, .28),
+    0 0 0 1px rgba(120, 150, 255, .16);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: blur(28px) saturate(185%);
+}
+html.aur #settings .setSheet::before
+{
+  content: ''; position: absolute; left: 8%; right: 8%; top: 0; height: 1px;
+  pointer-events: none; z-index: 2; opacity: .85;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .95), rgba(162, 190, 255, .7), transparent);
+}
+html.aur #settings .setGrip i
+{
+  background: linear-gradient(90deg, #2a55d4, #17a673 50%, #7a35d0);
+  opacity: .75;
+  box-shadow: 0 0 10px rgba(47, 107, 255, .35);
+}
+html.aur #settings .setHead
+{
+  border-bottom-color: transparent;
+  position: relative;
+}
+html.aur #settings .setHead::after
+{
+  content: ''; position: absolute; left: 18px; right: 18px; bottom: 0; height: 1px;
+  background: linear-gradient(90deg, rgba(47, 107, 255, .45), rgba(23, 166, 115, .30) 48%, rgba(162, 89, 230, .45), transparent);
+  opacity: .7;
+}
+html.aur #settings .setHead h3
+{
+  background: linear-gradient(100deg, var(--ink) 20%, #2f6bff 58%, #7a35d0 92%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html.aur #settings .setClose
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px var(--aglass-line-soft);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+html.aur #settings .setClose:hover
+{
+  background: linear-gradient(135deg, rgba(47, 107, 255, .24), rgba(23, 166, 115, .18), rgba(162, 89, 230, .26));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 0 0 1px rgba(47, 107, 255, .35), 0 4px 14px rgba(47, 107, 255, .18);
+}
+html.aur #settings .setCard
+{
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--aglass-sheen), transparent 55%),
+    linear-gradient(150deg, var(--aglass-card-hi), var(--aglass-card));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .5),
+    inset 0 0 0 1px var(--aglass-line-soft),
+    0 6px 18px rgba(30, 70, 190, .08);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+}
+html.aur[data-ui-dark="1"] #settings .setCard
+{
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .16),
+    inset 0 0 0 1px var(--aglass-line-soft),
+    0 6px 18px rgba(0, 0, 0, .16);
+}
+html.aur #settings .setTag
+{
+  color: #fff;
+  background: linear-gradient(135deg, #2a55d4, #0b7f5a 48%, #7a35d0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 3px 10px rgba(42, 85, 212, .22);
+}
+html.aur #settings .setVal
+{
+  color: #fff;
+  background: linear-gradient(135deg, #2a55d4, #0b7f5a 52%, #7a35d0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 3px 10px rgba(42, 85, 212, .22);
+}
+html.aur #settings .imOpt
+{
+  background: var(--aglass-card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #settings .imOpt:hover
+{
+  background: var(--aglass-field);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px rgba(47, 107, 255, .26);
+}
+html.aur #settings .imOpt:active { transform: scale(.985); }
+html.aur #settings .imOpt.on
+{
+  background:
+    linear-gradient(135deg, rgba(47, 107, 255, .20), rgba(23, 166, 115, .13) 48%, rgba(162, 89, 230, .22)),
+    var(--aglass-field);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .5),
+    inset 0 0 0 1.6px rgba(47, 107, 255, .62),
+    0 8px 20px rgba(47, 107, 255, .18);
+}
+html.aur #settings .imOpt.on b::before
+{
+  background: linear-gradient(135deg, #2f6bff, #17a673 50%, #a259e6);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55), 0 0 0 3px rgba(47, 107, 255, .20);
+}
+html.aur #settings .imOpt.on em { color: var(--ink); opacity: .74; }
+html.aur #settings .ttVizBox
+{
+  border-radius: 14px; padding: 6px 8px 5px;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, .12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur[data-ui-dark="1"] #settings .ttVizBox
+{
+  background: linear-gradient(150deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .025));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #settings .ttPad { stroke: var(--aglass-line-soft); }
+html.aur #settings #ttRange::-webkit-slider-runnable-track
+{
+  background: linear-gradient(90deg, #2f6bff 0%, #17a673 calc(var(--p) * .55), #a259e6 var(--p), var(--aglass-track) var(--p));
+  box-shadow: inset 0 1px 2px rgba(20, 30, 80, .14);
+}
+html.aur #settings #ttRange::-webkit-slider-thumb
+{
+  border: 2.5px solid transparent;
+  background:
+    linear-gradient(var(--aglass-thumb), var(--aglass-thumb)) padding-box,
+    linear-gradient(135deg, #2f6bff, #17a673 50%, #a259e6) border-box;
+  box-shadow: 0 3px 12px rgba(42, 85, 212, .35), 0 0 0 1px rgba(255, 255, 255, .4);
+}
+html.aur #settings #ttRange::-moz-range-track
+{
+  background: var(--aglass-track);
+  box-shadow: inset 0 1px 2px rgba(20, 30, 80, .14);
+}
+html.aur #settings #ttRange::-moz-range-progress
+{
+  background: linear-gradient(90deg, #2f6bff, #17a673 55%, #a259e6);
+}
+html.aur #settings #ttRange::-moz-range-thumb
+{
+  border: 2.5px solid transparent;
+  background:
+    linear-gradient(var(--aglass-thumb), var(--aglass-thumb)) padding-box,
+    linear-gradient(135deg, #2f6bff, #17a673 50%, #a259e6) border-box;
+  box-shadow: 0 3px 12px rgba(42, 85, 212, .35), 0 0 0 1px rgba(255, 255, 255, .4);
+}
+html.aur #settings .chip
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #settings .chip:hover { background: var(--aglass-field-hi); }
+html.aur #settings .chip.on
+{
+  background: linear-gradient(135deg, #2a55d4 0%, #0b7f5a 48%, #7a35d0 100%);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 4px 12px rgba(42, 85, 212, .28);
+}
+html.aur #settings .bgsw
+{
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45), inset 0 0 0 2px rgba(128, 128, 128, .14), 0 2px 8px rgba(20, 30, 60, .10);
+}
+html.aur #settings .bgsw.on
+{
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .92), 0 0 0 2px #2f6bff, 0 0 0 4px rgba(162, 89, 230, .34), 0 5px 14px rgba(47, 107, 255, .26);
+}
+html.aur #v2AurSw.on i
+{
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45), 0 0 0 2px var(--panel-bg),
+    0 0 0 3.6px rgba(47, 107, 255, .75), 0 0 16px rgba(122, 53, 208, .45);
+}
+html.aur #v2LangSel
+{
+  background: var(--aglass-field) !important;
+  color: var(--ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #settings .hint { color: var(--muted); }
+html.aur #settings .setHint { color: var(--muted); }
+
+/* ---------- DSL 输入页：极光玻璃面板 / 代码终端 / 字典 / 下拉 ---------- */
+html.aur .v2p
+{
+  background:
+    radial-gradient(90% 125% at 0% 0%, rgba(47, 107, 255, .22), transparent 56%),
+    radial-gradient(78% 115% at 100% 0%, rgba(162, 89, 230, .18), transparent 60%),
+    radial-gradient(88% 95% at 55% 112%, rgba(23, 166, 115, .16), transparent 62%),
+    linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo)),
+    var(--aglass-solid);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .56),
+    inset 0 0 0 1px rgba(255, 255, 255, .13),
+    0 0 0 1px rgba(110, 145, 255, .22),
+    0 18px 48px rgba(30, 70, 190, .24),
+    0 4px 14px rgba(0, 0, 0, .10);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  backdrop-filter: blur(26px) saturate(185%);
+}
+html.aur .v2p::before
+{
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  pointer-events: none; opacity: .58;
+  background: linear-gradient(135deg, rgba(47, 107, 255, .68), rgba(23, 166, 115, .42) 48%, rgba(162, 89, 230, .68));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+html.aur .v2p.code
+{
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .56),
+    inset 0 0 0 1px rgba(255, 255, 255, .13),
+    0 0 0 1px rgba(110, 145, 255, .26),
+    0 30px 80px rgba(30, 60, 170, .32),
+    0 10px 30px rgba(0, 0, 0, .16);
+}
+html.aur .v2p .v2dot
+{
+  background: linear-gradient(135deg, #2f6bff, #17a673 50%, #a259e6);
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, .16), 0 0 12px rgba(122, 53, 208, .55);
+}
+html.aur .v2p .v2mini
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur .v2p .v2mini:hover
+{
+  background: var(--aglass-field-hi);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(47, 107, 255, .32), 0 3px 10px rgba(47, 107, 255, .14);
+}
+html.aur .v2p #v2ModeBtn.on
+{
+  background: linear-gradient(135deg, #2a55d4, #0b7f5a 48%, #7a35d0);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 4px 14px rgba(42, 85, 212, .30);
+}
+html.aur .v2p .v2sub { color: var(--muted); }
+html.aur .v2p .v2cell > span { color: var(--muted); }
+html.aur .v2p .v2cell input
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 1px var(--aglass-line-soft);
+  transition: background .15s, box-shadow .15s;
+}
+html.aur .v2p .v2cell input:focus
+{
+  background: var(--aglass-field-hi);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 0 0 1.6px rgba(47, 107, 255, .78), 0 0 0 4px rgba(162, 89, 230, .14);
+}
+html.aur .v2p .v2fnwrap button
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur .v2p .v2fnwrap button:hover { background: var(--aglass-field-hi); color: var(--ink); }
+html.aur .v2p #v2Code
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur .v2p #v2Code:focus
+{
+  background: var(--aglass-field-hi);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 0 0 1.6px rgba(47, 107, 255, .78), 0 0 0 4px rgba(162, 89, 230, .14);
+}
+html.aur .v2p .v2run
+{
+  background: linear-gradient(135deg, #2a55d4, #0b7f5a 48%, #7a35d0);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 4px 14px rgba(42, 85, 212, .30);
+}
+html.aur .v2p .v2run.ghost
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur .v2p .v2run.ghost:hover { background: var(--aglass-field-hi); }
+html.aur .v2p .v2ghost { color: var(--muted); }
+html.aur .v2p .v2ghost:hover,
+html.aur .v2p .v2ghost.on
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur .v2p .v2run2
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur .v2p .v2run2:hover { background: var(--aglass-field-hi); }
+html.aur .v2p .v2foot { border-top-color: rgba(110, 140, 230, .20); }
+html.aur .v2p .v2hintline,
+html.aur .v2p .v2foot code,
+html.aur .v2p .v2codehead em { color: var(--muted); }
+html.aur .v2p .v2msg.ok { color: #17a673; }
+
+html.aur .v2fnlist,
+html.aur .v2dict,
+html.aur #v2Drop
+{
+  background:
+    radial-gradient(120% 105% at 0% 0%, rgba(47, 107, 255, .20), transparent 58%),
+    radial-gradient(100% 100% at 100% 100%, rgba(162, 89, 230, .16), transparent 62%),
+    radial-gradient(90% 80% at 50% 100%, rgba(23, 166, 115, .12), transparent 60%),
+    linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo)),
+    var(--aglass-solid);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 0 0 1px rgba(255, 255, 255, .13),
+    0 0 0 1px rgba(110, 145, 255, .24),
+    0 22px 54px rgba(30, 70, 190, .26);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  backdrop-filter: blur(26px) saturate(185%);
+}
+html.aur .v2dict
+{
+  overflow: hidden;
+  background:
+    radial-gradient(120% 105% at 0% 0%, rgba(47, 107, 255, .16), transparent 58%),
+    radial-gradient(100% 100% at 100% 100%, rgba(162, 89, 230, .14), transparent 62%),
+    linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo)),
+    var(--aglass-solid-strong);
+}
+html.aur .v2dhead { border-bottom-color: rgba(110, 140, 230, .20); }
+html.aur #v2DictQ
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #v2DictQ:focus
+{
+  background: var(--aglass-field-hi);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 0 0 1.6px rgba(47, 107, 255, .78);
+}
+html.aur .v2ditem:hover,
+html.aur .v2drow:hover,
+html.aur .v2drow.on
+{
+  background: var(--aglass-field);
+  box-shadow: inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur .v2drow.on { box-shadow: inset 0 0 0 1px rgba(47, 107, 255, .34); }
+html.aur .v2dtitle,
+html.aur .v2dgroup,
+html.aur .v2ditem .desc,
+html.aur .v2dempty { color: var(--muted); }
+
+html.aur #v2FmtBar
+{
+  background: linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo)), var(--aglass-solid);
+  color: var(--muted);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 0 0 1px rgba(255, 255, 255, .13),
+    0 0 0 1px rgba(110, 145, 255, .22),
+    0 10px 28px rgba(30, 70, 190, .24);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+}
+html.aur #v2FmtBar select
+{
+  background: var(--aglass-field);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--aglass-line-soft);
+}
+
+html.aur .v2pickbar
+{
+  background: linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo)), var(--aglass-solid);
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 0 0 1px rgba(255, 255, 255, .13),
+    0 0 0 1px rgba(110, 145, 255, .22),
+    0 14px 34px rgba(30, 70, 190, .24);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+}
 </style>
 <script id="v2-core">
 /* ============================================================
@@ -5977,6 +7722,11 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
     {
       const v = t(el.getAttribute('data-i18n-ph'));
       if (v) el.setAttribute('placeholder', v);
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el =>
+    {
+      const v = t(el.getAttribute('data-i18n-aria'));
+      if (v) el.setAttribute('aria-label', v);
     });
     if (typeof applyI18nDynamic === 'function') applyI18nDynamic();
   }
@@ -6137,6 +7887,8 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
     '角平分线（两线）': 'Angle bisectors (two lines)',
     '点选两条相交的直线 / 线段，选好后按 Enter': 'Pick two intersecting lines/segments, then press Enter',
     '几何 DSL 面板（四输入框 / 代码终端 / 字典）': 'Geometry DSL panel (form / code / dictionary)',
+    '手指 ~14mm': 'Finger ~14mm', '拇指 ~25mm': 'Thumb ~25mm', '手掌 ~46mm': 'Palm ~46mm',
+    '38 默认': '38 default', '输入模式': 'Input mode',
     '极光玻璃': 'Aurora glass',
     '蓝绿紫极光渐变 + 磨砂玻璃（仅界面，不影响画布性能）': 'Blue-green-purple aurora gradient + frosted glass (UI only)'
   };
@@ -6341,6 +8093,7 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
   function applyAurora()
   {
     try { document.documentElement.classList.toggle('aur', !!AUR_ON); } catch (_) { }
+    try { if (typeof window.syncAuroraGhost === 'function') window.syncAuroraGhost(true); } catch (_) { }
   }
   function setAurora(on)
   {
@@ -6453,6 +8206,21 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
   i18n('spr.tool', '动点工具：点击一条线段 / 直线 / 圆，就能放一个可拖动的动点（按钮保持高亮）',
     'Sliding point tool: click a segment / line / circle to place a draggable point (button stays lit)');
   /* 设置面板 */
+  i18n('set.title', '设置', 'Settings');
+  i18n('set.sub', '输入、外观与文件 · 改动即时生效', 'Input, appearance & files · changes apply instantly');
+  i18n('set.close', '关闭 (Esc)', 'Close (Esc)');
+  i18n('set.input', '输入模式', 'Input mode');
+  i18n('set.im.auto', '自动', 'Auto');
+  i18n('set.im.auto.d', '默认 · 笔与手指智能分流', 'Default · smart pen/touch routing');
+  i18n('set.im.pen', '笔优先', 'Pen first');
+  i18n('set.im.pen.d', '手指不落笔 · 仅双指缩放', 'Finger never draws · pinch only');
+  i18n('set.im.touch', '手指优先', 'Touch first');
+  i18n('set.im.touch.d', '触摸优先 · 笔暂时让位', 'Touch wins · pen yields for now');
+  i18n('set.im.off', '关闭防误触', 'Palm rejection off');
+  i18n('set.im.off.d', '不拦截大面积触摸', 'No large-touch blocking');
+  i18n('set.threshold', '触摸面积阈值', 'Touch area threshold');
+  i18n('set.threshold.aria', '触摸面积阈值（毫米）', 'Touch area threshold (mm)');
+  i18n('set.more', '更多', 'More');
   i18n('set.size', '按钮大小', 'Button size');
   i18n('set.size.s', '小', 'S');
   i18n('set.size.m', '中', 'M');
@@ -9470,7 +11238,7 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
     b.dataset.v2 = 'pt';
     b.title = '离散点：点击添加一个点（可标注 / 自动吸附）· 也可选「动点」';
     b.innerHTML = P(ICON.v2dot) + '<i class="caret"></i>';
-    b.__v2groups = [
+    b.__buildGroups = () => ([
       {
         title: t('menu.discrete'), items: [
           {
@@ -9490,7 +11258,8 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
           }
         ]
       }
-    ];
+    ]);
+    b.__v2groups = b.__buildGroups();
     /* 与直线分组下拉完全同一套展示与判定：主脚本的 #tdrop + wireDropdown（点按开/关、桌面悬停展开） */
     if (typeof window.__chalkWireDropdown === 'function')
       window.__chalkWireDropdown(b, b.__v2groups, 'v2pt');
@@ -9843,7 +11612,7 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
       b.dataset.v2 = 'angle';
       b.title = '角度调整 / 共线共圆判定 / 三角形工具';
       b.innerHTML = P(ICON['angle']) + '<i class="caret"></i>';
-      b.__v2groups = [
+      b.__buildGroups = () => ([
         {
           title: t('menu.angle'), items: [
             { id: 'angle.adjust', label: t('menu.angleAdj'), hint: 'G', on: () => tool === 'angle', run: () => setTool(tool === 'angle' ? 'select' : 'angle') },
@@ -9869,7 +11638,8 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
             { id: 'tri.circumcircle', label: t('menu.circumcircle'), hint: '1', run: () => triCircleTool('circumcircle') }
           ]
         }
-      ];
+      ]);
+      b.__v2groups = b.__buildGroups();
       /* 与直线分组下拉完全一致：主脚本 #tdrop + wireDropdown 负责展示、定位、悬停与点击判定 */
       if (typeof window.__chalkWireDropdown === 'function')
         window.__chalkWireDropdown(b, b.__v2groups, 'angle');
@@ -10017,15 +11787,29 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
   function onPickDown(e)
   {
     if (e.target !== cv) return;
-    /* 移动端防误触：非首指触摸、或已有触摸点时新加入的触摸点全部拦截（仅单指 / 触控笔可操作） */
+    /* 移动端防误触：大面积手掌触摸拦截；pen 活动期间的 touch 只放行到画布做集合跟踪（画布内不绘制、不缩放）；
+       第二指交给画布进入缩放，不触发点选 */
     if (e.pointerType === 'touch')
     {
-      const activeTouch = [...ptrs.values()].some(v => v && v.touch);
-      if (!e.isPrimary || activeTouch)
+      const im = (typeof getInputMode === 'function') ? getInputMode() : 'auto';
+      if (im === 'off')
+      {
+        /* 关闭防误触：触摸直接参与点选，不做拦截 */
+      }
+      else if (im === 'pen')
       {
         if (e.cancelable) e.preventDefault();
-        e.stopPropagation();
-        return;
+        return;   // 笔优先：手指不参与点选，只由画布跟踪
+      }
+      else
+      {
+        if (isLargeTouch(e) || blockedTouches.has(e.pointerId))
+        {
+          if (e.cancelable) e.preventDefault();
+          return;   // 放行到画布，由画布记入 blockedTouches 持续拦截
+        }
+        if (im !== 'touch' && activePens.size > 0) return;
+        if (activeTouches.size >= 1 || pendingTouches.size >= 1) return;
       }
     }
 
@@ -10152,12 +11936,12 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
     let q = p;
     try
     {
-      const sn = snapMarkPoint(p);
+      const sn = snapMarkPoint(p, null, COARSE ? 20 : 14);
       if (sn) q = sn;
       else
       {
-        /* 也吸附到已有点（吸附半径放大一点，确保靠近就能贴上去） */
-        let bd = 22 / view.k, best = null;
+        /* 也吸附到已有点（收紧半径：点得准才贴，避免误吸） */
+        let bd = (COARSE ? 16 : 12) / view.k, best = null;
         for (const s of shapes)
         {
           if (!isPtShape(s)) continue;
@@ -11029,7 +12813,7 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
   }
   function curveCandAt(p)
   {
-    const tol = 22 / view.k;
+    const tol = (COARSE ? 16 : 12) / view.k;
     let best = null, bd = tol;
     for (const s of shapes)
     {
@@ -11228,8 +13012,8 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
     else par = sprParentFromShape(s, -1);
     if (!par) { toast('请在直线 / 线段 / 多边形边 / 圆 / 椭圆上点击'); return; }
     let pos = c.pos ? [c.pos[0], c.pos[1]] : sprParamForPar(par, p).point;
-    /* 吸附：靠近已有点就贴上去（把 t / θ 改成那个点对应的参数）；半径放大以确保好吸 */
-    let snapped = null, bd = 24 / view.k;
+    /* 吸附：靠近已有点就贴上去（把 t / θ 改成那个点对应的参数）；收紧半径避免误吸 */
+    let snapped = null, bd = (COARSE ? 18 : 13) / view.k;
     for (const o of shapes)
     {
       if (o.type !== 'mark' || o.__v2hidden) continue;
@@ -11330,6 +13114,18 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
     if (angB) angB.title = t('tool.angle') + ' / ' + t('menu.judge') + ' / ' + t('menu.tri');
     const ptB = document.querySelector('[data-v2="pt"]');
     if (ptB) ptB.title = t('menu.discrete') + ' · ' + t('menu.spr');
+    /* 角度 / 离散点分组菜单：按当前语言重建内容（保留原数组引用以便点击回调读取最新文案） */
+    document.querySelectorAll('[data-v2="angle"],[data-v2="pt"]').forEach(el =>
+    {
+      if (typeof el.__buildGroups !== 'function') return;
+      const fresh = el.__buildGroups();
+      if (Array.isArray(el.__v2groups))
+      {
+        el.__v2groups.length = 0;
+        for (const g of fresh) el.__v2groups.push(g);
+      }
+      else el.__v2groups = fresh;
+    });
     /* 已打开的下拉菜单：关闭（下次点击会用新语言重新生成 label） */
     try
     {
@@ -11358,6 +13154,9 @@ html.aur #eraseBar .chip.on { background: var(--ink); color: var(--bg); }
       }
     }
     catch (_) { }
+    /* 设置页动态文案（输入模式 / 阈值提示 / 文件绑定状态）按新语言重算 */
+    try { if (typeof syncSettings === 'function') syncSettings(); } catch (_) { }
+    try { if (typeof syncFileUI === 'function') syncFileUI(); } catch (_) { }
   }
 
   /* 多边形具体边：世界坐标 + 顶点名 + DSL 边 token（角度 / 动点 / 点选共用） */
