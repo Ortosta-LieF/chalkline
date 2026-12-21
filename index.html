@@ -686,6 +686,38 @@ html[data-theme-dark] #settings .setHint.warn,html.aur #settings .setHint.warn{c
             </div>
           </section>
 
+          <section class="setCard" id="setUnitCard">
+            <h4 data-i18n="set.unit">测量单位</h4>
+            <div class="unitRow">
+              <span class="unitLbl" data-i18n="set.unit.scale">1 单位 =</span>
+              <input class="unitIn" id="unitPx" type="number" inputmode="decimal" min="1" max="2000" step="1" value="50" aria-label="每单位长度对应的像素数">
+              <span class="unitLbl" data-i18n="set.unit.px">像素 px</span>
+            </div>
+            <div class="unitRow unitRangeRow">
+              <input class="unitRange" id="unitRange" type="range" min="0" max="1000" step="1" value="515" data-i18n-aria="set.unit.slider" aria-label="拖动滑块调整：1 单位对应多少像素（1~2000，对数刻度）">
+            </div>
+            <div class="unitRow">
+              <span class="unitLbl" data-i18n="set.unit.sym">单位符号</span>
+              <input class="unitIn" id="unitName" type="text" maxlength="6" value="u" aria-label="长度单位符号" autocomplete="off" spellcheck="false">
+              <button class="chip unitResetBtn" id="unitReset" type="button" data-i18n="set.unit.reset">恢复默认</button>
+            </div>
+            <div class="unitPrevWrap">
+              <div class="unitPrevHead">
+                <span class="unitPrevLbl" data-i18n="set.unit.preview">长度预览（100% 实际大小）</span>
+                <span class="unitPrevVal" id="unitPrevVal">50 px = 50 设备像素 (@1x)</span>
+              </div>
+              <div class="unitPrevBox" id="unitPrevBox">
+                <div class="unitPrevInner">
+                  <span class="unitPrevBar" id="unitPrevBar" data-len="50">
+                    <i class="unitPrevLn"></i>
+                    <i class="unitPrevTag" id="unitPrevTag">1 u</i>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <p class="setHint" id="unitHint" data-i18n="set.unit.hint">长度按 1 u = 50 px 换算；面积按平方换算（1 u² = 2500 px²）。</p>
+          </section>
+
           <section class="setCard">
             <h4 data-page-node-id="9hRcDpP5CZDwThtZP6uzRW" data-i18n="set.bg">页面背景</h4>
             <div data-page-node-id="AeOm8EHAgBitJpbnlGdDiO" class="row bgrow" id="setBg">
@@ -920,6 +952,12 @@ function loadPrefs(){
   let mm=Number(pre.touchLimitMm);
   if(!(mm>0)) mm=38;
   pre.touchLimitMm=Math.max(24, Math.min(60, Math.round(mm)));
+  /* 测量单位：1 单位 = 多少像素（默认 50）+ 单位符号（默认 u） */
+  let upx=Number(pre.unitPx);
+  if(!(upx>0)) upx=50;
+  pre.unitPx=Math.max(1, Math.min(2000, Math.round(upx)));
+  let unm=typeof pre.unitName==='string' ? pre.unitName.trim() : '';
+  pre.unitName=(unm||'u').slice(0,6);
 }
 function savePrefs(){ try{ localStorage.setItem('sketch.prefs',JSON.stringify(pre)); }catch(_){} }
 
@@ -2738,31 +2776,297 @@ function drawErase(g,s){
   g.restore();
 }
 
-/* 画一组图形：有橡皮时先画到临时墨层，再整体合成（橡皮只擦掉它之前的内容） */
-let scratchCv=document.createElement('canvas');
-let scratchCtx=scratchCv.getContext('2d');
-function drawScene(g, list, extra, bounds){
-  const needInk = list.some(s=>s.type==='erase') || !!(extra&&extra.type==='erase');
-  const body=g2=>{
-    for(const s of list){
-      if(s.type==='mark') continue;
-      if(s.type==='erase') drawErase(g2,s); else drawShape(g2,s);
+/* ---------- 分层渲染：几何层 / 墨迹层 / 标注层 ----------
+   细节橡皮只作用于墨迹层（brush / curve）：在该独立离屏图层上用 destination-out
+   做真正的像素级透明擦除。几何图形、文字、测量标注都在别的层，永远不受橡皮影响。
+   墨迹层擦掉的区域保持透明，合成后自然露出底层点阵背景与几何图形，不画任何背景色遮罩。
+
+   ---- 墨迹像素擦除（cuts）----
+   每条墨迹图形（brush / curve）把被擦掉的区域记录在自身局部坐标 geom.cuts 里：
+   cuts = [{ w:局部宽度, pts:[[局部x,局部y],...] }, ...]。
+   绘制时先把该笔迹单独画到离屏小画布，再用 destination-out 按 cuts 擦掉像素后合成；
+   擦除痕迹因此是笔迹数据的一部分：移动 / 缩放 / 旋转 / 复制 / 撤销重做都会带着洞一起走。
+   几何图形仍是矢量对象，整个画板也不会变成位图。 */
+const INK_TYPES={brush:1, curve:1};
+function isInkShape(s){ return !!(s && INK_TYPES[s.type]===1); }
+function isInkOp(s){ return !!(s && (INK_TYPES[s.type]===1 || s.type==='erase')); }
+function inkCutsOf(s){ return (s && s.geom && s.geom.cuts) || null; }
+function hasInkCuts(s){ const c=inkCutsOf(s); return !!(c && c.length); }
+
+function drawInkCuts(g, s){
+  const cuts=inkCutsOf(s);
+  if(!cuts || !cuts.length) return;
+  g.save();
+  g.globalCompositeOperation='destination-out';
+  g.globalAlpha=1;
+  g.fillStyle='#000'; g.strokeStyle='#000';
+  g.lineJoin='round'; g.lineCap='round'; g.setLineDash([]);
+  for(const c of cuts){
+    const pts=c && c.pts;
+    if(!pts || !pts.length) continue;
+    const w=Math.max(0.35, +c.w || 1);
+    g.lineWidth=w;
+    if(pts.length===1){
+      g.beginPath(); g.arc(pts[0][0],pts[0][1],w/2,0,6.2832); g.fill();
+    } else {
+      g.beginPath(); g.moveTo(pts[0][0],pts[0][1]);
+      for(let i=1;i<pts.length;i++) g.lineTo(pts[i][0],pts[i][1]);
+      g.stroke();
     }
-    if(extra){ if(extra.type==='erase') drawErase(g2,extra); else drawShape(g2,extra); }
-    layoutMarks(list, bounds);
-    for(const s of list) if(s.type==='mark') drawShape(g2,s);
-  };
-  if(!needInk){ body(g); return; }
+  }
+  g.restore();
+}
+
+let inkScrCv=document.createElement('canvas');
+let inkScrCtx=inkScrCv.getContext('2d');
+function drawInkShape(g, s){
+  if(!hasInkCuts(s)){ drawShape(g, s); return; }
+  const m=g.getTransform();
+  let bb=localBBox(s);
+  if(!isFinite(bb[0]) || !isFinite(bb[1]) || !isFinite(bb[2]) || !isFinite(bb[3])) return;
+  let pad=8;
+  if(s.type==='curve') pad+=(s.style.width||3)/2;
+  bb=[bb[0]-pad, bb[1]-pad, bb[2]+pad, bb[3]+pad];
+  if(!(bb[2]>bb[0]) || !(bb[3]>bb[1])) return;
+  const full=mul([m.a,m.b,m.c,m.d,m.e,m.f], s.m);
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const q of [[bb[0],bb[1]],[bb[2],bb[1]],[bb[2],bb[3]],[bb[0],bb[3]]]){
+    const w=ap(full,q[0],q[1]);
+    if(w[0]<x0)x0=w[0]; if(w[1]<y0)y0=w[1];
+    if(w[0]>x1)x1=w[0]; if(w[1]>y1)y1=w[1];
+  }
   const cw=g.canvas.width, ch=g.canvas.height;
-  if(scratchCv.width!==cw||scratchCv.height!==ch){ scratchCv.width=cw; scratchCv.height=ch; }
-  scratchCtx.setTransform(1,0,0,1,0,0);
-  scratchCtx.clearRect(0,0,cw,ch);
-  scratchCtx.setTransform(g.getTransform());
-  body(scratchCtx);
+  x0=Math.max(0, Math.floor(x0)-1); y0=Math.max(0, Math.floor(y0)-1);
+  x1=Math.min(cw, Math.ceil(x1)+1); y1=Math.min(ch, Math.ceil(y1)+1);
+  const w=x1-x0, h=y1-y0;
+  if(w<=0 || h<=0) return;
+  if(inkScrCv.width<w || inkScrCv.height<h){
+    inkScrCv.width=Math.max(inkScrCv.width,w);
+    inkScrCv.height=Math.max(inkScrCv.height,h);
+  }
+  const sc=inkScrCtx;
+  sc.setTransform(1,0,0,1,0,0);
+  sc.globalCompositeOperation='source-over';
+  sc.globalAlpha=1;
+  sc.clearRect(0,0,w,h);
+  sc.setTransform(m.a, m.b, m.c, m.d, m.e-x0, m.f-y0);
+  drawShape(sc, s);
+  sc.save();
+  sc.transform(s.m[0], s.m[1], s.m[2], s.m[3], s.m[4], s.m[5]);
+  drawInkCuts(sc, s);
+  sc.restore();
+  sc.setTransform(1,0,0,1,0,0);
   g.save();
   g.setTransform(1,0,0,1,0,0);
-  g.drawImage(scratchCv,0,0);
+  g.drawImage(inkScrCv, 0, 0, w, h, x0, y0, w, h);
   g.restore();
+}
+
+/* ---------- 墨迹像素命中判断（用于对象橡皮与擦除范围） ---------- */
+function distPointPath(p, pts){
+  if(!pts || !pts.length) return Infinity;
+  if(pts.length===1) return Math.hypot(p[0]-pts[0][0], p[1]-pts[0][1]);
+  let d=Infinity;
+  for(let i=0;i<pts.length-1;i++){
+    const dd=distSeg(p, pts[i], pts[i+1]);
+    if(dd<d) d=dd;
+  }
+  return d;
+}
+function segSegDist(a,b,c,d){
+  const o=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  const o1=o(a,b,c), o2=o(a,b,d), o3=o(c,d,a), o4=o(c,d,b);
+  if(((o1>0&&o2<0)||(o1<0&&o2>0)) && ((o3>0&&o4<0)||(o3<0&&o4>0))) return 0;
+  return Math.min(distSeg(a,c,d), distSeg(b,c,d), distSeg(c,a,b), distSeg(d,a,b));
+}
+function inkRawHitLocal(s, l){
+  const G=s.geom;
+  if(s.type==='curve'){
+    const pts=G.pts||[];
+    const r=Math.max(0.4, ((s.style&&s.style.width)||3)/2);
+    if(pts.length===1) return dist(l,pts[0])<=r;
+    for(let i=0;i<pts.length-1;i++) if(distSeg(l,pts[i],pts[i+1])<=r) return true;
+    return false;
+  }
+  if(s.type==='brush'){
+    const pts=G.pts||[];
+    if(!pts.length) return false;
+    if(pts.length===1) return dist(l,pts[0])<=Math.max(0.5,(pts[0][2]||1)/2);
+    for(let i=0;i<pts.length-1;i++){
+      const a=pts[i], b=pts[i+1];
+      const r=Math.max(0.4, Math.max(a[2]||1, b[2]||1)/2);
+      if(distSeg(l,a,b)<=r) return true;
+    }
+    return false;
+  }
+  return false;
+}
+function inkLocalCut(s, l){
+  const cuts=inkCutsOf(s);
+  if(!cuts) return false;
+  for(const c of cuts){
+    const pts=c && c.pts;
+    if(!pts || !pts.length) continue;
+    const r=Math.max(0.175, (+c.w||1)/2);
+    if(distPointPath(l, pts)<=r) return true;
+  }
+  return false;
+}
+function inkVisibleAtLocal(s, l){ return inkRawHitLocal(s,l) && !inkLocalCut(s,l); }
+function inkVisibleAtWorld(s, p){
+  if(!isInkShape(s)) return false;
+  return inkVisibleAtLocal(s, ap(inv(s.m), p[0], p[1]));
+}
+function inkVisibleNearWorld(s, p, R){
+  if(!isInkShape(s)) return false;
+  const invm=inv(s.m), l=ap(invm,p[0],p[1]);
+  const rl=Math.max(0.4, R/scOf(s.m));
+  const probes=[[0,0]];
+  for(const k of [0.55,1]) for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    probes.push([Math.cos(a)*rl*k, Math.sin(a)*rl*k]);
+  }
+  for(const q of probes){
+    if(inkVisibleAtLocal(s, [l[0]+q[0], l[1]+q[1]])) return true;
+  }
+  return false;
+}
+function inkShapeHitLocalPath(s, pathPts, localR){
+  if(!pathPts || !pathPts.length) return false;
+  let px0=Infinity,py0=Infinity,px1=-Infinity,py1=-Infinity;
+  for(const q of pathPts){
+    if(q[0]<px0)px0=q[0]; if(q[1]<py0)py0=q[1];
+    if(q[0]>px1)px1=q[0]; if(q[1]>py1)py1=q[1];
+  }
+  let bb=localBBox(s);
+  if(s.type==='curve'){
+    const r=Math.max(0.4, ((s.style&&s.style.width)||3)/2);
+    bb=[bb[0]-r,bb[1]-r,bb[2]+r,bb[3]+r];
+  }
+  if(px1 < bb[0]-localR || px0 > bb[2]+localR || py1 < bb[1]-localR || py0 > bb[3]+localR) return false;
+  const strokePts=(s.geom&&s.geom.pts)||[];
+  if(!strokePts.length) return false;
+  const nearSeg=(a,b,rad)=>{
+    if(pathPts.length===1) return distSeg(pathPts[0],a,b)<=rad;
+    for(let j=0;j<pathPts.length-1;j++) if(segSegDist(pathPts[j],pathPts[j+1],a,b)<=rad) return true;
+    return false;
+  };
+  if(s.type==='brush'){
+    if(strokePts.length===1){
+      const rr=Math.max(0.5,(strokePts[0][2]||1)/2)+localR;
+      return pathPts.length===1 ? dist(strokePts[0],pathPts[0])<=rr : distPointPath(strokePts[0], pathPts)<=rr;
+    }
+    for(let i=0;i<strokePts.length-1;i++){
+      const a=strokePts[i], b=strokePts[i+1];
+      const rr=Math.max(0.4, Math.max(a[2]||1,b[2]||1)/2)+localR;
+      if(nearSeg([a[0],a[1]],[b[0],b[1]],rr)) return true;
+    }
+    return false;
+  }
+  if(s.type==='curve'){
+    const rr=Math.max(0.4, ((s.style&&s.style.width)||3)/2)+localR;
+    if(strokePts.length===1){
+      return pathPts.length===1 ? dist(strokePts[0],pathPts[0])<=rr : distPointPath(strokePts[0], pathPts)<=rr;
+    }
+    for(let i=0;i<strokePts.length-1;i++){
+      if(nearSeg(strokePts[i],strokePts[i+1],rr)) return true;
+    }
+    return false;
+  }
+  return false;
+}
+/* 一次擦除手势的累积状态：act.ink = Map<inkShape, cut> */
+function inkEraseSegment(act, p0, p1, worldW){
+  if(!act) return 0;
+  if(!act.ink) act.ink=new Map();
+  let touched=0;
+  const changedPt = (p1[0]!==p0[0] || p1[1]!==p0[1]);
+  for(const s of shapes){
+    if(!isInkShape(s)) continue;
+    const invm=inv(s.m), sc=Math.max(1e-6, scOf(s.m));
+    let cut=act.ink.get(s);
+    if(cut){
+      const l=ap(invm, p1[0], p1[1]);
+      const last=cut.pts[cut.pts.length-1];
+      if(!last || Math.hypot(l[0]-last[0], l[1]-last[1])>0.25){
+        cut.pts.push([l[0], l[1]]);
+        act.dirty=true; touched++;
+      }
+      continue;
+    }
+    const localPts=[ap(invm, p0[0], p0[1])];
+    if(changedPt) localPts.push(ap(invm, p1[0], p1[1]));
+    const localR=(worldW/2)/sc;
+    if(!inkShapeHitLocalPath(s, localPts, localR)) continue;
+    cut={ w: Math.max(0.35, worldW/sc), pts: [] };
+    if(!s.geom.cuts) s.geom.cuts=[];
+    s.geom.cuts.push(cut);
+    act.ink.set(s, cut);
+    for(const l of localPts){
+      const last=cut.pts[cut.pts.length-1];
+      if(!last || Math.hypot(l[0]-last[0], l[1]-last[1])>0.25) cut.pts.push([l[0], l[1]]);
+    }
+    if(!cut.pts.length) cut.pts.push(localPts[0].slice());
+    act.dirty=true; touched++;
+  }
+  return touched;
+}
+function inkAnyVisibleAlong(a, b, R){
+  const len=Math.hypot(b[0]-a[0], b[1]-a[1]);
+  const n=Math.max(1, Math.min(64, Math.ceil(len/Math.max(1, R*0.5))));
+  for(let i=1;i<=n;i++){
+    const t=i/n, q=[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+    for(const s of shapes) if(isInkShape(s) && inkVisibleNearWorld(s,q,R)) return true;
+  }
+  return false;
+}
+
+let inkCv=document.createElement('canvas');
+let inkCtx=inkCv.getContext('2d');
+function inkLayerCtxFor(g){
+  const cw=g.canvas.width, ch=g.canvas.height;
+  if(inkCv.width!==cw||inkCv.height!==ch){ inkCv.width=cw; inkCv.height=ch; }
+  inkCtx.setTransform(1,0,0,1,0,0);
+  inkCtx.globalCompositeOperation='source-over';
+  inkCtx.globalAlpha=1;
+  inkCtx.clearRect(0,0,cw,ch);
+  inkCtx.setTransform(g.getTransform());
+  return inkCtx;
+}
+function drawScene(g, list, extra, bounds){
+  /* 1) 几何 / 文字层：直接画到底图，细节橡皮碰不到 */
+  for(const s of list){
+    if(!s || s.type==='mark' || s.type==='measure' || isInkOp(s)) continue;
+    drawShape(g, s);
+  }
+  if(extra && extra.type!=='mark' && extra.type!=='measure' && !isInkOp(extra)) drawShape(g, extra);
+
+  /* 2) 墨迹层：brush / curve 画到独立离屏画布；erase 只在本层做 destination-out */
+  let hasInk=false;
+  for(const s of list) if(isInkShape(s)){ hasInk=true; break; }
+  if(!hasInk && isInkShape(extra)) hasInk=true;
+  if(hasInk){
+    const ig=inkLayerCtxFor(g);
+    const op=s=>{
+      if(!s) return;
+      if(s.type==='erase') drawErase(ig, s);          /* 旧存档里的橡皮轨迹仍兼容 */
+      else if(isInkShape(s)) drawInkShape(ig, s);    /* 笔迹自带的 cuts 在各自离屏画布上真实擦除 */
+    };
+    for(const s of list) op(s);
+    op(extra);
+    /* 墨迹层整体合成到几何层之上；擦除处是透明的，透出底层点阵背景与几何图形 */
+    g.save();
+    g.setTransform(1,0,0,1,0,0);
+    g.drawImage(inkCv, 0, 0);
+    g.restore();
+  }
+
+  /* 3) 标注层：测量标注与标点永远在最上面 */
+  for(const s of list) if(s && s.type==='measure') drawShape(g, s);
+  if(extra && extra.type==='measure') drawShape(g, extra);
+  layoutMarks(list, bounds);
+  for(const s of list) if(s && s.type==='mark') drawShape(g, s);
+  if(extra && extra.type==='mark') drawShape(g, extra);
 }
 
 function paint(){
@@ -2792,7 +3096,7 @@ function paint(){
   if(tool==='mark'){ computeCands(); drawCands(); }
   if(tool==='angle') drawAngleUI();
   if(snappedStart || snappedEnd) drawSnapDots();
-  if(tool==='derase' && hoverS) drawEraseCursor();
+  if(eraserActive() && hoverS) drawEraseCursor();
   emptyEl.classList.toggle('hide', shapes.length>0 || curLib<0);
 }
 
@@ -2999,17 +3303,18 @@ function pickShape(p){
   }
   return null;
 }
-/* 对象橡皮：文字 / 标点 / 所有图形都能被选中删除 */
+/* 对象橡皮：文字 / 标点 / 测量标注 / 几何图形按对象删除；墨迹（brush/curve）改走像素级擦除，不在这里整体删除 */
 function pickAny(p){
   for(let i=shapes.length-1;i>=0;i--){
     const s=shapes[i];
-    if(s.type==='erase') continue;
+    if(s.type==='erase' || isInkShape(s)) continue;
+    if(s.type==='measure'){ if(typeof window.__chalkMsrHit==='function' && window.__chalkMsrHit(s,p)) return s; continue; }
     if(s.type==='mark'){ if(pointInMarkBox(p,s)) return s; continue; }
     if(hitShape(s,p,false)) return s;
   }
   for(let i=shapes.length-1;i>=0;i--){
     const s=shapes[i];
-    if(s.type==='mark'||s.type==='erase') continue;
+    if(s.type==='mark'||s.type==='erase'||s.type==='measure'||isInkShape(s)) continue;
     if(hitShape(s,p,true)) return s;
   }
   return null;
@@ -3019,6 +3324,8 @@ function eraseObjectAt(p){
   if(!s) return false;
   shapes=shapes.filter(x=>x!==s);
   sel.delete(s.id);
+  /* 对象删除后同步名字索引，避免 ChalkDSL.shape / 名称解析仍指向已删图形 */
+  try{ if(window.ChalkDSL && typeof window.ChalkDSL.rebuildIndex==='function') window.ChalkDSL.rebuildIndex(); }catch(_){}
   return true;
 }
 function hitHandle(s,p,touch){
@@ -3212,9 +3519,10 @@ function finishDraw(){
 }
 
 function finishErase(){
-  if(!current) return;
-  const s=current; current=null;
-  if(s.geom.pts && s.geom.pts.length){ shapes.push(s); pushHistory(); }
+  const cur=current; current=null;
+  let dirty=!!(act && act.dirty);
+  if(cur && cur.geom && cur.geom.pts && cur.geom.pts.length){ shapes.push(cur); dirty=true; } /* 旧接口兼容 */
+  if(dirty) pushHistory();
   refreshProps(); render();
 }
 
@@ -3933,8 +4241,8 @@ function isLargeTouch(e){
 function settleActiveInteraction(){
   if(pid===null && !mode) return;
   if(mode==='draw' && current){ finishDraw(); }
-  else if(mode==='derase' && current){ finishErase(); }
-  else if(mode==='oerase'){ if(act && act.n>0) pushHistory(); }
+  else if(mode==='derase'){ finishErase(); }
+  else if(mode==='oerase'){ if(act && (act.n>0 || act.dirty)) pushHistory(); }
   else if(mode==='move'||mode==='scale'||mode==='rotate'||mode==='vert'||mode==='gscale'||mode==='anglerot'){
     pushHistory();
   }
@@ -4586,17 +4894,25 @@ function beginPointerInteraction(e){
   }
   // 有限画布：纸张外不作画
   if(outsidePage(p)){ pid=null; return; }
-  // 对象橡皮：碰到哪个删哪个
+  // 对象橡皮：几何 / 文字 / 标点 / 测量标注按对象删除；墨迹（brush/curve）做真实像素擦除
   if(tool==='oerase'){
-    mode='oerase'; act={n:0};
-    if(eraseObjectAt(p)) act.n++;
+    mode='oerase';
+    act={n:0, dirty:false, ink:new Map(), last:p.slice()};
+    const R=eraserW/2;
+    let inkHere=false;
+    for(const s of shapes) if(isInkShape(s) && inkVisibleNearWorld(s,p,R)){ inkHere=true; break; }
+    if(inkHere){
+      if(inkEraseSegment(act,p,p,eraserW)>0) act.n++;
+    } else if(eraseObjectAt(p)){
+      act.n++; act.dirty=true;
+    }
     refreshProps(); render(); return;
   }
-  // 细节橡皮：边拖边擦
+  // 细节橡皮：边拖边擦，擦除痕迹直接写进被擦墨迹自身的局部 cuts
   if(tool==='derase'){
-    current=newShape('erase',{pts:[p]});
-    current.style.width=eraserW;
     mode='derase';
+    act={n:0, dirty:false, ink:new Map(), last:p.slice()};
+    if(inkEraseSegment(act,p,p,eraserW)>0) act.n++;
     render(); return;
   }
   // 画笔：任何位置直接落笔
@@ -4846,15 +5162,29 @@ function processPointerMove(e, replay){
     return;
   }
   if(mode==='oerase'){
-    if(eraseObjectAt(p)){ act.n++; refreshProps(); render(); }
+    const last=act.last||p;
+    let erasedInk=false, changed=false;
+    if(act.ink && act.ink.size){
+      if(inkEraseSegment(act,last,p,eraserW)>0) act.n++;
+      erasedInk=true;
+      if(act.dirty) changed=true;
+    } else if(inkAnyVisibleAlong(last,p,eraserW/2)){
+      if(inkEraseSegment(act,last,p,eraserW)>0){ act.n++; changed=true; }
+      erasedInk=true;
+    }
+    if(!erasedInk && !(act.ink && act.ink.size)){
+      if(eraseObjectAt(p)){ act.n++; act.dirty=true; changed=true; }
+    }
+    act.last=p.slice();
+    if(changed){ refreshProps(); render(); }
+    else if(erasedInk) render();
     return;
   }
   if(mode==='derase'){
-    if(current && current.geom.pts){
-      const pts=current.geom.pts, last=pts[pts.length-1];
-      const q=clampP(p);
-      if(!last || Math.hypot(q[0]-last[0],q[1]-last[1])>2) pts.push(q);
-    }
+    const last=act.last||p;
+    const q=clampP(p);
+    if(inkEraseSegment(act,last,q,eraserW)>0) act.n++;
+    act.last=q.slice();
     render(); return;
   }
   if(mode==='draw'){ updateDraw(p,e); return; }
@@ -4992,11 +5322,15 @@ function endPointer(e){
     sel.clear(); sel.add(s.id);
     refreshProps(); render(); return;
   }
-  if(mode==='derase'){ mode=null; act=null; finishErase(); return; }
-  if(mode==='oerase'){
-    const n=act?act.n:0;
+  if(mode==='derase'){
+    finishErase();
     mode=null; act=null;
-    if(n>0) pushHistory();
+    return;
+  }
+  if(mode==='oerase'){
+    const dirty=!!(act && (act.dirty || act.n>0));
+    mode=null; act=null;
+    if(dirty) pushHistory();
     refreshProps(); render(); return;
   }
   if(mode==='draw'){ finishDraw(); mode=null; act=null; return; }
@@ -5007,7 +5341,7 @@ function endPointer(e){
       const y0=Math.min(r.a[1],r.b[1]), y1=Math.max(r.a[1],r.b[1]);
       if(x1-x0>4&&y1-y0>4){
         shapes.forEach(s=>{
-          if(s.type==='erase') return;
+          if(s.type==='erase'||s.type==='measure') return;   /* 测量标注不参与框选 */
           if(s.type==='mark'){
             /* 标点：锚点落入框内，或标签文字盒与选框相交，都算被框住 */
             const a=ap(s.m,s.geom.ax,s.geom.ay);
@@ -5882,7 +6216,7 @@ function downloadBlob(blob, filename){
   setTimeout(()=>{ a.remove(); URL.revokeObjectURL(url); }, 4000);
 }
 
-/* 把某一页渲染到离屏画布；opt.white = 白底黑字（PDF 用） */
+/* 把某一页渲染到离屏画布；opt.white = 白底黑字（PDF 用）；opt.transparent = 不铺背景，直接输出透明底 */
 function renderToCanvas(pg, box, scale, opt){
   opt=opt||{};
   const w=Math.max(1,box[2]-box[0]), h=Math.max(1,box[3]-box[1]);
@@ -5896,7 +6230,7 @@ function renderToCanvas(pg, box, scale, opt){
   _inkCache.clear();
   current=null;
   g.setTransform(scale,0,0,scale,-box[0]*scale,-box[1]*scale);
-  paintBg(g,box[0],box[1],box[2],box[3]);
+  if(!opt.transparent) paintBg(g,box[0],box[1],box[2],box[3]);
   drawScene(g, pg.shapes||[], null, box);
   renderTheme=oldRT; pdfInk=oldInk; current=oldCur;
   _inkCache.clear();
@@ -6035,7 +6369,128 @@ function syncSettings(){
   const ink=document.getElementById('inkSw');
   ink.style.background=(THEMES[pre.bg]||THEMES.white).ink;
   syncInputSettingsUI();
+  try{ syncUnitSettingsUI(); }catch(_){}
 }
+/* 测量单位（长度 / 面积标注读数换算）：1 单位 = unitPx 像素，符号 unitName */
+const UNIT_DEFAULT={px:50, name:'u'};
+const UNIT_MIN_PX=1, UNIT_MAX_PX=2000, UNIT_SLIDE_MAX=1000;
+/* 滑块用对数刻度（1~2000 px 跨度大，小数值也能精细拖动）：滑块位置 0~1000 ↔ 像素值 */
+function unitPxToSlider(px){
+  const v=Math.max(UNIT_MIN_PX, Math.min(UNIT_MAX_PX, Number(px)||UNIT_DEFAULT.px));
+  return Math.round(UNIT_SLIDE_MAX * Math.log(v / UNIT_MIN_PX) / Math.log(UNIT_MAX_PX / UNIT_MIN_PX));
+}
+function sliderToUnitPx(pos){
+  const k=Math.max(0, Math.min(UNIT_SLIDE_MAX, Number(pos)||0));
+  return Math.max(UNIT_MIN_PX, Math.min(UNIT_MAX_PX, Math.round(Math.pow(UNIT_MAX_PX / UNIT_MIN_PX, k / UNIT_SLIDE_MAX))));
+}
+function unitDprText(v){
+  const d=Math.round((Number(v)||1)*100)/100;
+  return d%1===0 ? String(d) : d.toFixed(2).replace(/0+$/,'').replace(/\.$/,'');
+}
+/* 长度预览：把 1 单位画成 unitPx 个 CSS px（100% 缩放 = 画布上的真实大小，线段宽度就是 px 值），
+   并按 devicePixelRatio 标出对应的设备物理像素数 */
+function syncUnitPreviewUI(){
+  const px=pre.unitPx||UNIT_DEFAULT.px, nm=pre.unitName||UNIT_DEFAULT.name;
+  const bar=document.getElementById('unitPrevBar');
+  const box=document.getElementById('unitPrevBox');
+  const val=document.getElementById('unitPrevVal');
+  const tag=document.getElementById('unitPrevTag');
+  const dpr=Math.max(1, Number(window.devicePixelRatio)||1);
+  const phys=Math.round(px*dpr*100)/100;
+  const dprT=unitDprText(dpr);
+  if(bar){
+    bar.style.width=px+'px';
+    bar.setAttribute('data-len', String(px));
+    bar.setAttribute('data-dev', String(phys));
+    bar.title=uiL('1 '+nm+' = '+px+' px（100% 实际大小）','1 '+nm+' = '+px+' px (100% actual size)');
+  }
+  if(tag) tag.textContent='1 '+nm;
+  const over=!!(box && box.clientWidth>0 && px>box.clientWidth-24);
+  if(box) box.classList.toggle('over', over);
+  if(val){
+    let s=uiL(px+' px = '+phys+' 设备像素 (@'+dprT+'x)', px+' px = '+phys+' device px (@'+dprT+'x)');
+    if(over) s+=uiL(' · 可左右滑动',' · scroll sideways');
+    val.textContent=s;
+  }
+}
+function syncUnitSettingsUI(){
+  const px=pre.unitPx||UNIT_DEFAULT.px, nm=pre.unitName||UNIT_DEFAULT.name;
+  const pxEl=document.getElementById('unitPx');
+  const nmEl=document.getElementById('unitName');
+  const hintEl=document.getElementById('unitHint');
+  const rgEl=document.getElementById('unitRange');
+  if(pxEl && document.activeElement!==pxEl) pxEl.value=String(px);
+  if(nmEl && document.activeElement!==nmEl) nmEl.value=nm;
+  if(rgEl){
+    /* 拖动滑块中不打断它；其它来源（数字输入 / 恢复默认 / 外部同步）都让滑块跟上 */
+    if(document.activeElement!==rgEl) rgEl.value=String(unitPxToSlider(px));
+    const pos=Math.max(0, Math.min(UNIT_SLIDE_MAX, Math.round(Number(rgEl.value)||0)));
+    rgEl.style.setProperty('--p', (pos/UNIT_SLIDE_MAX*100).toFixed(1)+'%');
+  }
+  if(hintEl){
+    const apx=String(Math.round(px*px*100)/100);
+    hintEl.textContent=uiL(
+      '长度按 1 '+nm+' = '+px+' px 换算；面积按平方换算（1 '+nm+'² = '+apx+' px²）。',
+      'Length: 1 '+nm+' = '+px+' px; area is squared (1 '+nm+'² = '+apx+' px²).');
+  }
+  try{ syncUnitPreviewUI(); }catch(_){}
+}
+(function initUnitSettingsUI(){
+  const pxEl=document.getElementById('unitPx');
+  const nmEl=document.getElementById('unitName');
+  const rsEl=document.getElementById('unitReset');
+  const rgEl=document.getElementById('unitRange');
+  if(!pxEl) return;
+  const commitUnit=()=>{
+    savePrefs();
+    syncUnitSettingsUI();
+    try{ render(); }catch(_){}
+  };
+  const applyPx=()=>{
+    let v=Math.round(Number(pxEl.value));
+    if(!isFinite(v) || v<=0) v=UNIT_DEFAULT.px;
+    v=Math.max(UNIT_MIN_PX, Math.min(UNIT_MAX_PX, v));
+    if(pre.unitPx===v){ syncUnitSettingsUI(); return; }
+    pre.unitPx=v;
+    commitUnit();
+  };
+  pxEl.addEventListener('input', applyPx);
+  pxEl.addEventListener('change', ()=>{ applyPx(); pxEl.value=String(pre.unitPx); });
+  pxEl.addEventListener('blur', ()=>{ pxEl.value=String(pre.unitPx); });
+  pxEl.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); pxEl.blur(); } });
+  if(rgEl){
+    const applyRange=()=>{
+      const v=sliderToUnitPx(rgEl.value);
+      if(pre.unitPx===v){ syncUnitSettingsUI(); return; }
+      pre.unitPx=v;
+      commitUnit();
+    };
+    rgEl.addEventListener('input', applyRange);
+    rgEl.addEventListener('change', ()=>{ applyRange(); syncUnitSettingsUI(); });
+  }
+  if(nmEl){
+    nmEl.addEventListener('input', ()=>{
+      const v=String(nmEl.value||'').replace(/^\s+|\s+$/g,'').slice(0,6);
+      const val=v||UNIT_DEFAULT.name;
+      if(pre.unitName===val) return;
+      pre.unitName=val;
+      commitUnit();
+    });
+    nmEl.addEventListener('change', ()=>{ nmEl.value=pre.unitName; });
+    nmEl.addEventListener('blur', ()=>{ nmEl.value=pre.unitName; });
+    nmEl.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); nmEl.blur(); } });
+  }
+  if(rsEl){
+    rsEl.addEventListener('click', ()=>{
+      pre.unitPx=UNIT_DEFAULT.px; pre.unitName=UNIT_DEFAULT.name;
+      commitUnit();
+      try{ toast(uiL('测量单位已恢复默认（1 u = 50 px）','Measurement unit reset (1 u = 50 px)')); }catch(_){}
+    });
+  }
+  /* 显示器 DPR 变化（拖动窗口到另一块屏）时刷新预览的设备像素读数 */
+  window.addEventListener('resize', ()=>{ try{ syncUnitPreviewUI(); }catch(_){} });
+  try{ syncUnitSettingsUI(); }catch(_){}
+})();
 /* 阈值滑块 + 可视化：实时把毫米阈值映射到 SVG 边界与状态提示 */
 function updateTouchRangeVisual(mm){
   mm=clampTouchLimit(mm);
@@ -7016,6 +7471,75 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
 
 <style id="v21-css">
 /* ===== V2.1 终极重构：幽灵滑块 / 颜色按钮 / 工具对比度 / 交互防误触 ===== */
+/* 测量标注（长度 / 角度 / 周长与面积）与设置页“测量单位” */
+#settings .unitRow{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+#settings .unitRow:last-of-type{margin-bottom:0}
+#settings .unitLbl{flex:0 0 auto;font-size:12.5px;color:var(--muted);letter-spacing:.01em;white-space:nowrap}
+#settings .unitIn{flex:1 1 auto;min-width:0;width:100%;height:36px;border-radius:10px;border:1px solid var(--line);
+  background:var(--bg);color:var(--ink);font:inherit;font-size:13px;font-weight:600;padding:0 8px;text-align:center;
+  outline:none;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+#settings .unitIn::-webkit-outer-spin-button,#settings .unitIn::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+#settings .unitIn:focus{border-color:var(--hl);box-shadow:0 0 0 2px rgba(47,107,255,.20)}
+#settings .unitResetBtn{flex:0 0 auto;padding:0 12px;white-space:nowrap}
+html.aur #settings .unitIn{background:var(--aglass-field);border-color:transparent;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px var(--aglass-line-soft)}
+html.aur #settings .unitIn:focus{box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 0 0 2px rgba(47,107,255,.38)}
+html.aur #settings .unitResetBtn{background:var(--aglass-field);color:var(--ink);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px var(--aglass-line-soft)}
+html.aur #settings .unitResetBtn:hover{background:var(--aglass-field-hi)}
+#settings .unitRangeRow{padding:0 2px;margin:-4px 0 12px}
+#settings .unitRange{--p:51.5%;-webkit-appearance:none;appearance:none;display:block;width:100%;height:30px;margin:0;
+  background:transparent;cursor:pointer;outline:0;-webkit-tap-highlight-color:transparent}
+#settings .unitRange::-webkit-slider-runnable-track{height:8px;border-radius:99px;
+  background:linear-gradient(90deg,var(--hl) 0,var(--hl) var(--p),var(--line) var(--p),var(--line) 100%)}
+#settings .unitRange::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:24px;height:24px;margin-top:-8px;
+  border:0;border-radius:50%;background:var(--panel-bg);
+  box-shadow:0 0 0 2px var(--hl),0 3px 10px rgba(0,0,0,.20);cursor:grab;transition:transform .12s,box-shadow .12s}
+#settings .unitRange:active::-webkit-slider-thumb{transform:scale(1.12);cursor:grabbing}
+#settings .unitRange:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--hl),0 0 0 6px rgba(47,107,255,.20)}
+#settings .unitRange::-moz-range-track{height:8px;border-radius:99px;background:var(--line)}
+#settings .unitRange::-moz-range-progress{height:8px;border-radius:99px;background:var(--hl)}
+#settings .unitRange::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:var(--panel-bg);
+  box-shadow:0 0 0 2px var(--hl),0 3px 10px rgba(0,0,0,.20);cursor:grab}
+#settings .unitPrevWrap{margin:2px 0 10px}
+#settings .unitPrevHead{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap;margin:0 0 6px}
+#settings .unitPrevLbl{font-size:12.5px;color:var(--muted);letter-spacing:.01em}
+#settings .unitPrevVal{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+#settings .unitPrevBox{position:relative;height:54px;border-radius:10px;border:1px solid var(--line);background:var(--bg);
+  overflow-x:auto;overflow-y:hidden;box-sizing:border-box;scrollbar-width:thin}
+#settings .unitPrevBox.over{border-color:rgba(47,107,255,.45)}
+#settings .unitPrevInner{display:inline-block;vertical-align:top;box-sizing:border-box;min-width:100%;height:100%;
+  padding:0 12px;white-space:nowrap;font-size:0}
+#settings .unitPrevBar{position:relative;display:inline-block;vertical-align:top;height:100%;width:50px;box-sizing:border-box}
+#settings .unitPrevBar::before,#settings .unitPrevBar::after{content:'';position:absolute;top:22px;bottom:15px;width:2px;
+  border-radius:2px;background:#2f6bff}
+#settings .unitPrevBar::before{left:0}
+#settings .unitPrevBar::after{right:0}
+#settings .unitPrevLn{position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:#2f6bff}
+#settings .unitPrevTag{position:absolute;left:50%;top:5px;transform:translateX(-50%);padding:1px 6px;border-radius:6px;
+  background:var(--bg);color:#2f6bff;font-size:11px;font-weight:700;line-height:1.35;font-style:normal;white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+html.aur #settings .unitRange::-webkit-slider-runnable-track{
+  background:linear-gradient(90deg,#2f6bff 0%,#17a673 calc(var(--p) * .55),#a259e6 var(--p),var(--aglass-track) var(--p));
+  box-shadow:inset 0 1px 2px rgba(20,30,80,.14)}
+html.aur #settings .unitRange::-webkit-slider-thumb{border:2.5px solid transparent;
+  background:linear-gradient(var(--aglass-thumb),var(--aglass-thumb)) padding-box,
+    linear-gradient(135deg,#2f6bff,#17a673 50%,#a259e6) border-box;
+  box-shadow:0 3px 12px rgba(42,85,212,.35),0 0 0 1px rgba(255,255,255,.4)}
+html.aur #settings .unitRange::-moz-range-track{background:var(--aglass-track);box-shadow:inset 0 1px 2px rgba(20,30,80,.14)}
+html.aur #settings .unitRange::-moz-range-progress{background:linear-gradient(90deg,#2f6bff,#17a673 55%,#a259e6)}
+html.aur #settings .unitRange::-moz-range-thumb{border:2.5px solid transparent;
+  background:linear-gradient(var(--aglass-thumb),var(--aglass-thumb)) padding-box,
+    linear-gradient(135deg,#2f6bff,#17a673 50%,#a259e6) border-box;
+  box-shadow:0 3px 12px rgba(42,85,212,.35),0 0 0 1px rgba(255,255,255,.4)}
+html.aur #settings .unitPrevBox{background:var(--aglass-field);border-color:transparent;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px var(--aglass-line-soft)}
+html.aur #settings .unitPrevBar::before,html.aur #settings .unitPrevBar::after{
+  background:linear-gradient(180deg,#2f6bff,#17a673 52%,#a259e6)}
+html.aur #settings .unitPrevLn{background:linear-gradient(90deg,#2f6bff,#17a673 50%,#a259e6)}
+html.aur #settings .unitPrevTag{background:linear-gradient(90deg,#2f6bff,#17a673 52%,#a259e6);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+#v2MeasureBtn .msrDot{display:none}
 :root
 {
   --aurora1: #2a55d4;
@@ -8205,6 +8729,50 @@ html.aur .v2pickbar
   i18n('menu.spr.hint', '点边或圆', 'Click an edge or circle');
   i18n('spr.tool', '动点工具：点击一条线段 / 直线 / 圆，就能放一个可拖动的动点（按钮保持高亮）',
     'Sliding point tool: click a segment / line / circle to place a draggable point (button stays lit)');
+  /* 测量标注：长度 / 角度 / 周长与面积（集成在角度按钮旁的下拉菜单） */
+  i18n('measure.tool', '测量：长度 / 角度 / 周长与面积', 'Measure: length / angle / perimeter & area');
+  i18n('menu.measure', '测量（点选后出读数）', 'Measure (click to read)');
+  i18n('menu.measure.len', '长度', 'Length');
+  i18n('menu.measure.len.hint', '点线段 / 边', 'Click a segment / edge');
+  i18n('menu.measure.dist', '点距离', 'Point distance');
+  i18n('menu.measure.dist.hint', '点两个点', 'Click two points');
+  i18n('menu.measure.ang', '角度', 'Angle');
+  i18n('menu.measure.ang.hint', '2~3 条边', '2-3 edges');
+  i18n('menu.measure.area', '周长与面积', 'Perimeter & area');
+  i18n('menu.measure.area.hint', '点多边形 / 圆 / 椭圆', 'Click a polygon / circle / ellipse');
+  i18n('menu.measure.clear', '清除全部测量', 'Clear all measurements');
+  i18n('measure.len.title', '长度测量', 'Length');
+  i18n('measure.len.hint', '点一条线段或多边形的一条边（点中即标出长度）', 'Click a segment or polygon edge to label its length');
+  i18n('measure.ang.title', '角度测量', 'Angle');
+  i18n('measure.ang.hint', '点 2 条边标出夹角；点 3 条边（如三角形三边）标出三个内角，或按 Enter 确认', 'Click 2 edges for their angle, or 3 edges (e.g. a triangle) for all three angles — or press Enter');
+  i18n('measure.area.title', '周长与面积', 'Perimeter & area');
+  i18n('measure.area.hint', '点选一个多边形（三角形 / 四边形）、圆或椭圆，点中即标出周长与面积', 'Click a polygon (triangle / quad), circle or ellipse to label its perimeter and area');
+  i18n('measure.dist.title', '两点距离', 'Point distance');
+  i18n('measure.dist.hint', '依次点两个点（点或顶点均可），量出它们的直线距离', 'Click two points (marks or vertices) to measure their straight-line distance');
+  i18n('measure.dist.done', '已标注两点距离', 'Distance labelled');
+  i18n('measure.badpt', '请点选两个点（点或顶点）', 'Pick two points (marks or vertices)');
+  i18n('measure.baddist', '这两个点重合，量不出距离', 'These two points coincide — no distance to show');
+  i18n('measure.badcurve', '请点选直线 / 线段或多边形的一条边', 'Pick a line / segment or a polygon edge');
+  i18n('measure.badlen', '这条线太短，量不出长度', 'This segment is too short to measure');
+  i18n('measure.badpoly', '请点选一个多边形、圆或椭圆', 'Pick a polygon, circle or ellipse');
+  i18n('measure.badangle', '这些边平行或退化，标不出角度', 'These edges are parallel or degenerate — no angle to show');
+  i18n('measure.len.done', '已标注长度', 'Length labelled');
+  i18n('measure.ang.done', '已标注角度', 'Angle labelled');
+  i18n('measure.area.done', '已标注周长与面积', 'Perimeter & area labelled');
+  i18n('measure.cleared', '已清除测量标注', 'Measurement labels cleared');
+  i18n('measure.none', '画布上还没有测量标注', 'No measurements to clear');
+  i18n('measure.dup.len', '这条边已经标过长度了', 'This edge already has a length label');
+  i18n('measure.dup.angle', '这个角已经标过角度了', 'This angle is already labelled');
+  i18n('measure.dup.area', '这个图形已经标过周长与面积了', 'This shape already has a perimeter & area label');
+  i18n('measure.dup.dist', '这两个点之间已经标过距离了', 'These two points already have a distance label');
+  i18n('set.unit', '测量单位', 'Measurement unit');
+  i18n('set.unit.scale', '1 单位 =', '1 unit =');
+  i18n('set.unit.px', '像素 px', 'px');
+  i18n('set.unit.sym', '单位符号', 'Unit symbol');
+  i18n('set.unit.reset', '恢复默认', 'Reset');
+  i18n('set.unit.hint', '长度按 1 u = 50 px 换算；面积按平方换算（1 u² = 2500 px²）。', 'Length: 1 u = 50 px; area is squared (1 u² = 2500 px²).');
+  i18n('set.unit.preview', '长度预览（100% 实际大小）', 'Length preview (100% actual size)');
+  i18n('set.unit.slider', '拖动滑块调整：1 单位对应多少像素（1~2000，对数刻度）', 'Drag to set pixels per unit (1-2000, logarithmic)');
   /* 设置面板 */
   i18n('set.title', '设置', 'Settings');
   i18n('set.sub', '输入、外观与文件 · 改动即时生效', 'Input, appearance & files · changes apply instantly');
@@ -11652,6 +12220,764 @@ html.aur .v2pickbar
     /* 旧的独立“三角形”按钮不再需要 */
     const tri = document.querySelector('[data-group="v2-tri"]');
     if (tri) tri.remove();
+    /* 测量工具：与角度按钮同款下拉，紧贴在角度按钮右侧 */
+    installMeasureButton();
+  }
+
+  /* ---------------------------------------------------------
+     22. 测量标注：长度 / 角度 / 周长与面积
+     读数在每次绘制时按引用图形实时计算（动点拖动 / DAG 级联后自动更新）；
+     父图形被删除或隐藏时引用失效，标注自动隐藏（撤销恢复后重新出现）。
+     单位换算：1 单位 = pre.unitPx 像素（设置 → 测量单位）。
+     --------------------------------------------------------- */
+  Object.assign(ICON, {
+    measure: '<path d="M4.4 15.8L15.8 4.4l3.8 3.8L8.2 19.6z"/><path d="M7.4 12.8l1.8 1.8M10 10.2l1.8 1.8M12.6 7.6l1.8 1.8"/>',
+    measureAng: '<path d="M3.6 16.8h16.8"/><path d="M5.4 16.8a6.6 6.6 0 0113.2 0"/><path d="M8.4 16.8v-2.4M12 16.8v-3.2M15.6 16.8v-2.4"/>',
+    measureArea: '<path d="M4.4 17.6L8.2 5.6l10.6 3.2-3.4 10z"/><path d="M8.9 14.1l5.1 1.5M9.9 10.7l6.1 1.8"/>',
+    measureDist: '<path d="M3 17a2 2 0 104 0a2 2 0 10-4 0z"/><path d="M17 5a2 2 0 104 0a2 2 0 10-4 0z"/><path d="M6.4 16.8l11.2-9.4"/><path d="M9.2 15.6l1.5 1.6M12.2 13.4l1.5 1.6M15.2 11.2l1.5 1.6"/>'
+  });
+
+  function msrFmt(v, digits)
+  {
+    if (!isFinite(v)) return '0';
+    let s = Number(v).toFixed(digits == null ? 2 : digits);
+    if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    return s === '-0' ? '0' : s;
+  }
+  function msrUnitPx()
+  {
+    const v = (typeof pre !== 'undefined' && pre) ? Number(pre.unitPx) : NaN;
+    return (isFinite(v) && v > 0) ? v : 50;
+  }
+  function msrUnitName()
+  {
+    const v = (typeof pre !== 'undefined' && pre) ? pre.unitName : '';
+    const s = (typeof v === 'string') ? v.replace(/^\s+|\s+$/g, '') : '';
+    return (s || 'u').slice(0, 6);
+  }
+  /* 椭圆周长：∫0^{2π} √(a²sin²t + b²cos²t) dt 的 Simpson 数值积分（a≈b 退化为圆 2πa） */
+  function msrEllipsePerimeter(a, b)
+  {
+    a = Math.abs(a); b = Math.abs(b);
+    if (!(a > 1e-9) || !(b > 1e-9)) return 0;
+    const mx = Math.max(a, b), mn = Math.min(a, b);
+    if (mx - mn <= 1e-9 * mx) return 2 * Math.PI * a;
+    const n = 128, h = Math.PI * 2 / n;
+    let sum = 0;
+    for (let i = 0; i <= n; i++)
+    {
+      const t = i * h, sn = Math.sin(t), cs = Math.cos(t);
+      const f = Math.sqrt(a * a * sn * sn + b * b * cs * cs);
+      sum += f * (i === 0 || i === n ? 1 : (i % 2 ? 4 : 2));
+    }
+    return sum * h / 3;
+  }
+  /* 点引用：{ id, v }（v < 0 表示 mark 本身的坐标，v ≥ 0 表示多边形第 v 个顶点） */
+  function msrPointPos(ref)
+  {
+    if (!ref) return null;
+    const s = msrFind(ref.id);
+    if (!s || s.__v2hidden || s.type === 'erase') return null;
+    const vi = (ref.v != null && ref.v >= 0) ? (ref.v | 0) : -1;
+    if (vi >= 0)
+    {
+      if (!isPoly(s)) return null;
+      const P = vertsOf(s);
+      if (vi >= P.length) return null;
+      return [P[vi][0], P[vi][1]];
+    }
+    if (s.type === 'mark')
+    {
+      const q = ptOf(s);
+      return q ? [q[0], q[1]] : null;
+    }
+    return null;
+  }
+  function msrFind(id)
+  {
+    if (!id) return null;
+    for (const s of shapes) if (s && s.id === id) return s;
+    /* 导出 PDF 时绘制的是其它页的 shapes：按页补查，保证多页导出同样带标注。
+       跳过当前页：删除/清除后页数组可能还是旧引用（saveAll 前），不能把已删图形找回来。 */
+    try
+    {
+      if (typeof pages !== 'undefined' && Array.isArray(pages))
+        for (let pi = 0; pi < pages.length; pi++)
+        {
+          if (pi === (typeof curPage !== 'undefined' ? curPage : -1)) continue;
+          const pg = pages[pi];
+          if (pg && Array.isArray(pg.shapes))
+            for (const s of pg.shapes) if (s && s.id === id) return s;
+        }
+    }
+    catch (_) { }
+    return null;
+  }
+  function msrRefSeg(ref)
+  {
+    if (!ref) return null;
+    const s = msrFind(ref.id);
+    if (!s || s.__v2hidden || s.type === 'erase') return null;
+    if (!(s.type === 'line' || s.type === 'lines' || isPoly(s))) return null;
+    const segs = segsOf(s);
+    if (!segs.length) return null;
+    let i = (ref.edge != null && ref.edge >= 0) ? (ref.edge | 0) : 0;
+    i = ((i % segs.length) + segs.length) % segs.length;
+    const sg = segs[i];
+    if (!sg) return null;
+    return { s: s, index: i, a: [sg[0][0], sg[0][1]], b: [sg[1][0], sg[1][1]] };
+  }
+  function msrLineInt(a, b, c, d)
+  {
+    const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1];
+    const den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den;
+    return [a[0] + rx * t, a[1] + ry * t];
+  }
+  function msrArcFrom(P, u, v)
+  {
+    if (!P || !u || !v) return null;
+    const lu = Math.hypot(u[0], u[1]), lv = Math.hypot(v[0], v[1]);
+    if (!(lu > 1e-9) || !(lv > 1e-9)) return null;
+    const a1 = Math.atan2(u[1], u[0]), a2 = Math.atan2(v[1], v[0]);
+    let d = a2 - a1;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return { P: [P[0], P[1]], a1: a1, d: d, deg: Math.abs(d) * 180 / Math.PI, lenU: lu, lenV: lv };
+  }
+  function msrArcOfTwo(sa, sb)
+  {
+    /* 与角度调整共用夹角定义：共享端点取顶点处的角；否则取两条直线相交的较小夹角（≤90°） */
+    const info = angleInfo([sa.a, sa.b], [sb.a, sb.b]);
+    if (!info || !info.P || !info.u1 || !info.u2) return null;
+    return msrArcFrom(info.P, info.u1, info.u2);
+  }
+  function msrArcs(refs)
+  {
+    const segs = [];
+    for (const r of (refs || []))
+    {
+      const sg = msrRefSeg(r);
+      if (!sg) return null;
+      segs.push(sg);
+    }
+    if (segs.length < 2) return null;
+    if (segs.length === 2)
+    {
+      const a = msrArcOfTwo(segs[0], segs[1]);
+      return a ? { arcs: [a] } : null;
+    }
+    const s0 = segs[0], s1 = segs[1], s2 = segs[2];
+    const p01 = msrLineInt(s0.a, s0.b, s1.a, s1.b);
+    const p12 = msrLineInt(s1.a, s1.b, s2.a, s2.b);
+    const p20 = msrLineInt(s2.a, s2.b, s0.a, s0.b);
+    const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
+    if (p01 && p12 && p20 && !same(p01, p12) && !same(p12, p20) && !same(p20, p01))
+    {
+      /* 三条边围成三角形：每个顶点取指向另外两个顶点的射线，得到三个内角 */
+      const arcs = [
+        msrArcFrom(p01, [p20[0] - p01[0], p20[1] - p01[1]], [p12[0] - p01[0], p12[1] - p01[1]]),
+        msrArcFrom(p12, [p01[0] - p12[0], p01[1] - p12[1]], [p20[0] - p12[0], p20[1] - p12[1]]),
+        msrArcFrom(p20, [p12[0] - p20[0], p12[1] - p20[1]], [p01[0] - p20[0], p01[1] - p20[1]])
+      ].filter(Boolean);
+      return arcs.length ? { arcs: arcs } : null;
+    }
+    /* 共点 / 含平行边：逐对求能相交的夹角 */
+    const pairs = [[s0, s1], [s1, s2], [s2, s0]];
+    const arcs = [];
+    for (const pr of pairs)
+    {
+      const arc = msrArcOfTwo(pr[0], pr[1]);
+      if (arc) arcs.push(arc);
+    }
+    return arcs.length ? { arcs: arcs } : null;
+  }
+  function msrInfo(s)
+  {
+    if (!s || s.type !== 'measure' || !s.mref) return null;
+    const ref = s.mref;
+    const upx = msrUnitPx(), un = msrUnitName();
+    if (ref.kind === 'len')
+    {
+      const sg = msrRefSeg({ id: ref.id, edge: ref.edge });
+      if (!sg) return null;
+      const L = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]);
+      if (!(L > 1e-9)) return null;
+      let nx = -(sg.b[1] - sg.a[1]) / L, ny = (sg.b[0] - sg.a[0]) / L;
+      if (ny > 1e-9 || (Math.abs(ny) <= 1e-9 && nx < 0)) { nx = -nx; ny = -ny; }
+      const val = L / upx;
+      return { kind: 'len', a: sg.a, b: sg.b,
+        mid: [(sg.a[0] + sg.b[0]) / 2, (sg.a[1] + sg.b[1]) / 2], n: [nx, ny],
+        lines: [msrFmt(val, 2) + ' ' + un], value: val };
+    }
+    if (ref.kind === 'dist')
+    {
+      const pa = msrPointPos(ref.a), pb = msrPointPos(ref.b);
+      if (!pa || !pb) return null;
+      const L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+      if (!(L > 1e-9)) return null;
+      let nx = -(pb[1] - pa[1]) / L, ny = (pb[0] - pa[0]) / L;
+      if (ny > 1e-9 || (Math.abs(ny) <= 1e-9 && nx < 0)) { nx = -nx; ny = -ny; }
+      const val = L / upx;
+      return { kind: 'dist', a: pa, b: pb,
+        mid: [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], n: [nx, ny],
+        lines: [msrFmt(val, 2) + ' ' + un], value: val };
+    }
+    if (ref.kind === 'area')
+    {
+      const ps = msrFind(ref.id);
+      if (!ps || ps.__v2hidden) return null;
+      if (isConic(ps))
+      {
+        /* 圆 / 椭圆：半轴取仿射后的 u、v 向量长度（圆在均匀变换下 a=b → 2πa；一般情形按椭圆周长） */
+        const cc = conicOf(ps);
+        const a = Math.hypot(cc.u[0], cc.u[1]), b = Math.hypot(cc.v[0], cc.v[1]);
+        if (!(a > 1e-9) || !(b > 1e-9)) return null;
+        const per = msrEllipsePerimeter(a, b), area = Math.PI * a * b;
+        const pv = per / upx, av = area / (upx * upx);
+        return { kind: 'area', P: [cc.C[0], cc.C[1]], conic: true,
+          lines: ['C = ' + msrFmt(pv, 2) + ' ' + un, 'S = ' + msrFmt(av, 2) + ' ' + un + '²'],
+          per: pv, area: av };
+      }
+      if (!isPoly(ps)) return null;
+      const P = vertsOf(ps), n = P.length;
+      if (n < 3) return null;
+      let per = 0, twice = 0, cx = 0, cy = 0;
+      for (let i = 0; i < n; i++)
+      {
+        const a = P[i], b = P[(i + 1) % n];
+        per += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const cr = a[0] * b[1] - b[0] * a[1];
+        twice += cr; cx += (a[0] + b[0]) * cr; cy += (a[1] + b[1]) * cr;
+      }
+      const area = Math.abs(twice) / 2;
+      if (!(area > 1e-9)) return null;
+      const C = Math.abs(twice) > 1e-9 ? [cx / (3 * twice), cy / (3 * twice)] : P[0].slice();
+      const pv = per / upx, av = area / (upx * upx);
+      return { kind: 'area', P: C, verts: P,
+        lines: ['C = ' + msrFmt(pv, 2) + ' ' + un, 'S = ' + msrFmt(av, 2) + ' ' + un + '²'],
+        per: pv, area: av };
+    }
+    if (ref.kind === 'angle')
+    {
+      const res = msrArcs(ref.refs || []);
+      if (!res || !res.arcs.length) return null;
+      return { kind: 'angle', arcs: res.arcs, lines: res.arcs.map(a => msrFmt(a.deg, 1) + '°') };
+    }
+    return null;
+  }
+  function msrRoundRect(g, x, y, w, h, r)
+  {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+  }
+  function msrChip(g, cx, cy, lines, k, th)
+  {
+    const fs = 12.5 * k;
+    g.font = '600 ' + fs + 'px ' + FONT;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    let maxW = 0;
+    for (const ln of lines) maxW = Math.max(maxW, g.measureText(ln).width);
+    const padX = 7 * k, padY = 4.6 * k, lineH = fs * 1.24;
+    const w = maxW + padX * 2, h = lines.length * lineH + padY * 2;
+    const x = cx - w / 2, y = cy - h / 2;
+    msrRoundRect(g, x, y, w, h, 7.5 * k);
+    g.fillStyle = hexA(th.bg, 0.93);
+    g.fill();
+    g.lineWidth = 1 * k;
+    g.strokeStyle = th.dark ? 'rgba(143,176,255,.62)' : 'rgba(47,107,255,.55)';
+    g.stroke();
+    g.fillStyle = th.ink;
+    for (let i = 0; i < lines.length; i++)
+      g.fillText(lines[i], cx, y + padY + lineH * (i + 0.5));
+    return { x: x, y: y, w: w, h: h };
+  }
+  function msrDrawLen(g, info, k, th)
+  {
+    const acc = th.dark ? 'rgba(143,176,255,.8)' : 'rgba(47,107,255,.78)';
+    g.beginPath();
+    g.moveTo(info.a[0], info.a[1]);
+    g.lineTo(info.b[0], info.b[1]);
+    g.lineWidth = 3 * k;
+    g.strokeStyle = acc;
+    g.stroke();
+    g.fillStyle = acc;
+    for (const q of [info.a, info.b])
+    {
+      g.beginPath();
+      g.arc(q[0], q[1], 2.6 * k, 0, Math.PI * 2);
+      g.fill();
+    }
+    const fs = 12.5 * k, padY = 4.6 * k, lineH = fs * 1.24;
+    g.font = '600 ' + fs + 'px ' + FONT;
+    const ch = lineH + padY * 2;
+    const off = 5 * k + ch / 2;
+    msrChip(g, info.mid[0] + info.n[0] * off, info.mid[1] + info.n[1] * off, info.lines, k, th);
+  }
+  function msrDrawAngle(g, info, k, th)
+  {
+    const acc = th.dark ? '#8fb0ff' : '#2f6bff';
+    const placed = [];
+    info.arcs.forEach((arc, idx) =>
+    {
+      const P = arc.P;
+      const R = Math.max(12 * k, Math.min(28 * k, Math.min(arc.lenU, arc.lenV) * 0.24));
+      g.beginPath();
+      g.arc(P[0], P[1], R, arc.a1, arc.a1 + arc.d, arc.d < 0);
+      g.lineWidth = 1.6 * k;
+      g.strokeStyle = acc;
+      g.stroke();
+      g.beginPath();
+      g.arc(P[0], P[1], 2.1 * k, 0, Math.PI * 2);
+      g.fillStyle = acc;
+      g.fill();
+      const mid = arc.a1 + arc.d / 2;
+      const dx = Math.cos(mid), dy = Math.sin(mid);
+      const label = info.lines[idx] || '';
+      g.font = '600 ' + (12.5 * k) + 'px ' + FONT;
+      const cw = g.measureText(label).width + 14 * k, chh = 12.5 * k * 1.24 + 9.2 * k;
+      const baseD = R + 4 * k + chh / 2;
+      let cx = P[0] + dx * baseD, cy = P[1] + dy * baseD;
+      for (let t = 0; t < 8; t++)
+      {
+        const rect = [cx - cw / 2 - 2 * k, cy - chh / 2 - 2 * k, cx + cw / 2 + 2 * k, cy + chh / 2 + 2 * k];
+        const hit = placed.some(o => !(rect[2] < o[0] || rect[0] > o[2] || rect[3] < o[1] || rect[1] > o[3]));
+        if (!hit) { placed.push(rect); break; }
+        const push = (chh + 4 * k) * (t + 1);
+        cx = P[0] + dx * (baseD + push);
+        cy = P[1] + dy * (baseD + push);
+        if (t === 7) placed.push(rect);
+      }
+      msrChip(g, cx, cy, [label], k, th);
+    });
+  }
+  function msrDraw(g, s)
+  {
+    const info = msrInfo(s);
+    if (!info) return;
+    const k = 1 / (view.k || 1);
+    const th = themeNow();
+    g.save();
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.setLineDash([]);
+    if (info.kind === 'len' || info.kind === 'dist') msrDrawLen(g, info, k, th);
+    else if (info.kind === 'area') msrChip(g, info.P[0], info.P[1], info.lines, k, th);
+    else if (info.kind === 'angle') msrDrawAngle(g, info, k, th);
+    g.restore();
+  }
+  /* 对象橡皮命中测量标注：读数胶囊、标注线 / 端点圆点、角度弧与顶点 */
+  function msrHitTest(s, p)
+  {
+    try
+    {
+      if (!s || s.type !== 'measure' || !p) return false;
+      const info = msrInfo(s);
+      if (!info) return false;
+      const k = 1 / (view.k || 1);
+      const tol = 4 * k;                       /* 额外点击容差（约 4 屏幕像素） */
+      const inRect = (x, y, w, h) => p[0] >= x - tol && p[0] <= x + w + tol && p[1] >= y - tol && p[1] <= y + h + tol;
+      const nearSeg = (a, b, r) =>
+      {
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const L2 = dx * dx + dy * dy;
+        const t2 = L2 > 1e-12 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+        return Math.hypot(p[0] - (a[0] + dx * t2), p[1] - (a[1] + dy * t2)) <= r;
+      };
+      const fs = 12.5 * k, lineH = fs * 1.24, padY = 4.6 * k;
+      const textW = str =>
+      {
+        try
+        {
+          ctx.save();
+          let w = 0;
+          try
+          {
+            ctx.font = '600 ' + fs + 'px ' + FONT;
+            w = ctx.measureText(String(str)).width;
+          }
+          finally { ctx.restore(); }
+          return w;
+        }
+        catch (_) { return String(str).length * fs * 0.62; }
+      };
+      const chipBox = (cx, cy, lines) =>
+      {
+        let mw = 0;
+        for (const ln of lines) mw = Math.max(mw, textW(ln));
+        const w = mw + 14 * k, h = lines.length * lineH + padY * 2;
+        return inRect(cx - w / 2, cy - h / 2, w, h);
+      };
+      if (info.kind === 'len' || info.kind === 'dist')
+      {
+        if (nearSeg(info.a, info.b, 3 * k + tol)) return true;
+        for (const q of [info.a, info.b]) if (Math.hypot(p[0] - q[0], p[1] - q[1]) <= 4 * k + tol) return true;
+        const ch = lineH + padY * 2;
+        const off = 5 * k + ch / 2;
+        return chipBox(info.mid[0] + info.n[0] * off, info.mid[1] + info.n[1] * off, info.lines);
+      }
+      if (info.kind === 'area') return chipBox(info.P[0], info.P[1], info.lines);
+      if (info.kind === 'angle')
+      {
+        const placed = [];
+        for (let idx = 0; idx < info.arcs.length; idx++)
+        {
+          const arc = info.arcs[idx];
+          const P = arc.P;
+          const R = Math.max(12 * k, Math.min(28 * k, Math.min(arc.lenU, arc.lenV) * 0.24));
+          const dP = Math.hypot(p[0] - P[0], p[1] - P[1]);
+          if (dP <= 4 * k + tol) return true;
+          if (Math.abs(dP - R) <= 3.5 * k + tol)
+          {
+            /* 与弧中点的夹角不超过半张角（留一点角度容差）即算碰到弧线 */
+            let diff = Math.atan2(p[1] - P[1], p[0] - P[0]) - (arc.a1 + arc.d / 2);
+            diff = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff)));
+            if (diff <= Math.abs(arc.d) / 2 + 0.1) return true;
+          }
+          const mid = arc.a1 + arc.d / 2;
+          const dx = Math.cos(mid), dy = Math.sin(mid);
+          const label = info.lines[idx] || '';
+          const cw = textW(label) + 14 * k, chh = 12.5 * k * 1.24 + 9.2 * k;
+          const baseD = R + 4 * k + chh / 2;
+          let cx = P[0] + dx * baseD, cy = P[1] + dy * baseD;
+          for (let t = 0; t < 8; t++)
+          {
+            const rect = [cx - cw / 2 - 2 * k, cy - chh / 2 - 2 * k, cx + cw / 2 + 2 * k, cy + chh / 2 + 2 * k];
+            const hit = placed.some(o => !(rect[2] < o[0] || rect[0] > o[2] || rect[3] < o[1] || rect[1] > o[3]));
+            if (!hit) { placed.push(rect); break; }
+            const push = (chh + 4 * k) * (t + 1);
+            cx = P[0] + dx * (baseD + push);
+            cy = P[1] + dy * (baseD + push);
+            if (t === 7) placed.push(rect);
+          }
+          if (chipBox(cx, cy, [label])) return true;
+        }
+        return false;
+      }
+      return false;
+    }
+    catch (_) { return false; }
+  }
+  window.__chalkMsrHit = msrHitTest;
+
+  function msrRefFromPick(o)
+  {
+    if (!o || !o.s) return null;
+    const s = o.s;
+    if (!(s.type === 'line' || s.type === 'lines' || isPoly(s))) return null;
+    return { id: s.id, edge: (o.edge != null && o.edge >= 0) ? (o.edge | 0) : -1 };
+  }
+  /* 点选结果 → 点引用：mark 自身（v=-1）或多边形顶点（v=顶点序号） */
+  function msrPointRefFromPick(o)
+  {
+    if (!o || !o.s) return null;
+    const vi = (o.vIndex != null && o.vIndex >= 0) ? (o.vIndex | 0) : -1;
+    if (vi >= 0) return isPoly(o.s) ? { id: o.s.id, v: vi } : null;
+    return o.s.type === 'mark' ? { id: o.s.id, v: -1 } : null;
+  }
+  function msrPolyAt(p)
+  {
+    const tol = 14 / (view.k || 1);
+    for (let i = shapes.length - 1; i >= 0; i--)
+    {
+      const s = shapes[i];
+      if (!s || s.__v2hidden) continue;
+      if (isConic(s))
+      {
+        const q = conicNearest(s, p);
+        if (q && q.d <= tol) return { s: s, pos: p, kind: 'poly' };
+        const uv = conicUnitMap(conicOf(s))(p);
+        if (uv && isFinite(uv[0]) && isFinite(uv[1]) && uv[0] * uv[0] + uv[1] * uv[1] <= 1)
+          return { s: s, pos: p, kind: 'poly' };
+        continue;
+      }
+      if (!isPoly(s)) continue;
+      const segs = segsOf(s);
+      for (const sg of segs) if (distSeg(p, sg[0], sg[1]) <= tol) return { s: s, pos: p, kind: 'poly' };
+      if (pointInPoly(p, vertsOf(s))) return { s: s, pos: p, kind: 'poly' };
+    }
+    return null;
+  }
+  const msrProbe = mref => ({ id: '__msr_probe', type: 'measure', mref: mref, m: [1, 0, 0, 1, 0, 0] });
+  /* 测量引用的归一化键：同一几何对象 / 边 / 点对 / 边组只认一条标注 */
+  function msrRefKey(ref)
+  {
+    const sg = msrRefSeg(ref);
+    return sg ? (sg.s.id + '#' + sg.index) : '';
+  }
+  function msrPointRefKey(p)
+  {
+    if (!p) return '';
+    const s = msrFind(p.id);
+    if (!s) return '';
+    return (p.v != null && p.v >= 0) ? (s.id + '@' + (p.v | 0)) : s.id;
+  }
+  /* 角度标注覆盖的“边对”：2 条边 1 个角；3 条边（如三角形）含 3 个角 */
+  function msrAnglePairs(refs)
+  {
+    const ks = [];
+    for (const r of (refs || []))
+    {
+      const k = msrRefKey(r);
+      if (!k) return null;
+      ks.push(k);
+    }
+    if (ks.length < 2) return null;
+    const out = [];
+    const add = (a, b) => out.push(a < b ? (a + '~' + b) : (b + '~' + a));
+    if (ks.length === 2) add(ks[0], ks[1]);
+    else for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) add(ks[i], ks[j]);
+    return out;
+  }
+  function msrMrefKey(mref)
+  {
+    if (!mref) return '';
+    if (mref.kind === 'len')
+    {
+      const k = msrRefKey({ id: mref.id, edge: mref.edge });
+      return k ? ('len|' + k) : '';
+    }
+    if (mref.kind === 'area')
+    {
+      const s = msrFind(mref.id);
+      return (s && !s.__v2hidden) ? ('area|' + s.id) : '';
+    }
+    if (mref.kind === 'dist')
+    {
+      const a = msrPointRefKey(mref.a), b = msrPointRefKey(mref.b);
+      if (!a || !b || a === b) return '';
+      return 'dist|' + (a < b ? (a + '~' + b) : (b + '~' + a));
+    }
+    if (mref.kind === 'angle')
+    {
+      const ps = msrAnglePairs(mref.refs);
+      return (ps && ps.length) ? ('angle|' + ps.slice().sort().join('|')) : '';
+    }
+    return '';
+  }
+  function msrFindDup(mref)
+  {
+    if (!mref) return null;
+    if (mref.kind === 'angle')
+    {
+      /* 任一角（边对）已经标过，就不再叠一条：2 边与 3 边标注也互相判重 */
+      const np = msrAnglePairs(mref.refs);
+      if (!np || !np.length) return null;
+      for (const s of shapes)
+      {
+        if (!s || s.type !== 'measure' || !s.mref || s.mref.kind !== 'angle') continue;
+        const ep = msrAnglePairs(s.mref.refs);
+        if (!ep || !np.some(k => ep.indexOf(k) >= 0)) continue;
+        if (!msrInfo(s)) continue;
+        return s;
+      }
+      return null;
+    }
+    const key = msrMrefKey(mref);
+    if (!key) return null;
+    for (const s of shapes)
+    {
+      if (!s || s.type !== 'measure' || !s.mref || s.mref.kind !== mref.kind) continue;
+      if (msrMrefKey(s.mref) !== key) continue;
+      if (!msrInfo(s)) continue;       /* 原图形已删、读不出来的失效标注不占位 */
+      return s;
+    }
+    return null;
+  }
+  function msrDoLen(list)
+  {
+    const ref = msrRefFromPick(list[0]);
+    if (!ref) { toast(t('measure.badcurve')); return; }
+    const mref = { kind: 'len', id: ref.id, edge: ref.edge };
+    const info = msrInfo(msrProbe(mref));
+    if (!info) { toast(t('measure.badlen')); return; }
+    if (msrFindDup(mref)) { toast(t('measure.dup.len')); return; }
+    const s = newShape('measure', {}, { mref: mref, showAux: false });
+    addBatch([s], t('measure.len.done') + ': ' + info.lines[0]);
+  }
+  function msrDoArea(list)
+  {
+    const o = list[0], s0 = o && o.s;
+    if (!s0 || !(isPoly(s0) || isConic(s0))) { toast(t('measure.badpoly')); return; }
+    const mref = { kind: 'area', id: s0.id };
+    const info = msrInfo(msrProbe(mref));
+    if (!info) { toast(t('measure.badpoly')); return; }
+    if (msrFindDup(mref)) { toast(t('measure.dup.area')); return; }
+    const s = newShape('measure', {}, { mref: mref, showAux: false });
+    addBatch([s], t('measure.area.done') + ': ' + info.lines[0] + ' · ' + info.lines[1]);
+  }
+  function msrDoDist(list)
+  {
+    const ra = msrPointRefFromPick(list[0]), rb = msrPointRefFromPick(list[1]);
+    if (!ra || !rb) { toast(t('measure.badpt')); return; }
+    const mref = { kind: 'dist', a: ra, b: rb };
+    const info = msrInfo(msrProbe(mref));
+    if (!info) { toast(t('measure.baddist')); return; }
+    if (msrFindDup(mref)) { toast(t('measure.dup.dist')); return; }
+    const s = newShape('measure', {}, { mref: mref, showAux: false });
+    addBatch([s], t('measure.dist.done') + ': ' + info.lines[0]);
+  }
+  function msrDoAngle(list)
+  {
+    const refs = [];
+    for (const o of list)
+    {
+      const ref = msrRefFromPick(o);
+      if (!ref) { toast(t('measure.badcurve')); return; }
+      refs.push(ref);
+    }
+    refs.length = Math.min(refs.length, 3);
+    const mref = { kind: 'angle', refs: refs };
+    const info = msrInfo(msrProbe(mref));
+    if (!info) { toast(t('measure.badangle')); return; }
+    if (msrFindDup(mref)) { toast(t('measure.dup.angle')); return; }
+    const s = newShape('measure', {}, { mref: mref, showAux: false });
+    addBatch([s], t('measure.ang.done') + ': ' + info.lines.join(' / '));
+  }
+  function measureTool(kind)
+  {
+    if (kind === 'clear') { clearMeasures(); return; }
+    if (kind === 'len')
+      startPick({ title: t('measure.len.title'), hint: t('measure.len.hint'),
+        need: 1, min: 1, type: 'curve', auto: true, measure: 'len',
+        run: list => msrDoLen(list) });
+    else if (kind === 'dist')
+      startPick({ title: t('measure.dist.title'), hint: t('measure.dist.hint'),
+        need: 2, min: 2, type: 'pt', auto: true, measure: 'dist',
+        run: list => msrDoDist(list) });
+    else if (kind === 'ang')
+      startPick({ title: t('measure.ang.title'), hint: t('measure.ang.hint'),
+        need: 3, min: 2, any: true, type: 'curve', auto: true, measure: 'ang',
+        run: list => msrDoAngle(list) });
+    else if (kind === 'area')
+      startPick({ title: t('measure.area.title'), hint: t('measure.area.hint'),
+        need: 1, min: 1, type: 'poly', auto: true, measure: 'area',
+        run: list => msrDoArea(list) });
+  }
+  function clearMeasures()
+  {
+    const n = shapes.filter(s => s && s.type === 'measure').length;
+    if (!n) { toast(t('measure.none')); return; }
+    if (PICK) cancelPick(true);
+    shapes = shapes.filter(s => !s || s.type !== 'measure');
+    pushHistory();
+    render();
+    try { refreshProps(); } catch (_) { }
+    toast(t('measure.cleared') + ' (' + n + ')');
+  }
+  function msrBuildGroups()
+  {
+    const on = k => () => !!(PICK && PICK.measure === k);
+    return [
+      {
+        title: t('menu.measure'), items: [
+          { id: 'measure.len', icon: 'measure', name: t('menu.measure.len'), hint: t('menu.measure.len.hint'), on: on('len'), run: () => measureTool('len') },
+          { id: 'measure.dist', icon: 'measureDist', name: t('menu.measure.dist'), hint: t('menu.measure.dist.hint'), on: on('dist'), run: () => measureTool('dist') },
+          { id: 'measure.ang', icon: 'measureAng', name: t('menu.measure.ang'), hint: t('menu.measure.ang.hint'), on: on('ang'), run: () => measureTool('ang') },
+          { id: 'measure.area', icon: 'measureArea', name: t('menu.measure.area'), hint: t('menu.measure.area.hint'), on: on('area'), run: () => measureTool('area') },
+          { id: 'measure.clear', icon: 'trash', name: t('menu.measure.clear'), hint: '', on: () => false, run: () => clearMeasures() }
+        ]
+      }
+    ];
+  }
+  /* 绘制中的实时尺寸提示（只显示当前笔画，松手 finishDraw 清掉 current 即消失）：
+     画圆 → 半径；矩形 → 两边长；正方形 → 边长；直线 → 长度。
+     固定像素字号（屏幕坐标），随单位设置实时换算。 */
+  function drawLiveDims(g)
+  {
+    const c = (typeof current !== 'undefined') ? current : null;
+    if (!c || !c.type) return;
+    const kind = c.type === 'line' ? 'line'
+      : c.type === 'circle' ? 'circle'
+      : (c.type === 'quad' && c.geom && (c.geom.kind === 'rect' || c.geom.kind === 'square')) ? c.geom.kind
+      : '';
+    if (!kind) return;
+    const k = view.k || 1;
+    const upx = msrUnitPx(), un = msrUnitName();
+    const fmtW = wpx => msrFmt(wpx / upx, 2) + ' ' + un;
+    const th = themeNow();
+    g.save();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([]);
+    const acc = th.dark ? '#8fb0ff' : '#2f6bff';
+    if (kind === 'line')
+    {
+      const A = tp(c.geom.a), B = tp(c.geom.b);
+      const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy);
+      if (L >= 16)
+      {
+        let nx = -dy / L, ny = dx / L;
+        if (ny > 0) { nx = -nx; ny = -ny; }
+        msrChip(g, (A[0] + B[0]) / 2 + nx * 19, (A[1] + B[1]) / 2 + ny * 19, [fmtW(L / k)], 1, th);
+      }
+    }
+    else if (kind === 'circle')
+    {
+      const cc = conicOf(c);
+      const ra = Math.hypot(cc.u[0], cc.u[1]);
+      const C = tp(cc.C), R = ra * k;
+      if (R >= 10)
+      {
+        const ang = -Math.PI / 4;
+        const E = [C[0] + Math.cos(ang) * R, C[1] + Math.sin(ang) * R];
+        g.beginPath(); g.moveTo(C[0], C[1]); g.lineTo(E[0], E[1]);
+        g.setLineDash([4, 3]); g.lineWidth = 1.5; g.strokeStyle = acc; g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = acc;
+        g.beginPath(); g.arc(C[0], C[1], 2.6, 0, 6.2832); g.fill();
+        g.beginPath(); g.arc(E[0], E[1], 2.9, 0, 6.2832); g.fill();
+        msrChip(g, (C[0] + E[0]) / 2 + 6, (C[1] + E[1]) / 2 - 17, ['r = ' + fmtW(ra)], 1, th);
+      }
+    }
+    else
+    {
+      const V = vertsOf(c).map(tp);
+      if (V.length < 4) { g.restore(); return; }
+      const C0 = [(V[0][0] + V[1][0] + V[2][0] + V[3][0]) / 4, (V[0][1] + V[1][1] + V[2][1] + V[3][1]) / 4];
+      const edge = (i, txt) =>
+      {
+        const A = V[i], B = V[(i + 1) % 4];
+        const M = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+        let nx = -(B[1] - A[1]), ny = B[0] - A[0];
+        const nl = Math.hypot(nx, ny);
+        if (!(nl > 1e-6)) return;
+        nx /= nl; ny /= nl;
+        if ((M[0] - C0[0]) * nx + (M[1] - C0[1]) * ny < 0) { nx = -nx; ny = -ny; }
+        msrChip(g, M[0] + nx * 19, M[1] + ny * 19, [txt], 1, th);
+      };
+      const w = Math.hypot(V[1][0] - V[0][0], V[1][1] - V[0][1]);
+      const h = Math.hypot(V[2][0] - V[1][0], V[2][1] - V[1][1]);
+      if (w >= 14) edge(0, fmtW(w / k));
+      if (kind === 'rect' && h >= 14) edge(1, fmtW(h / k));
+    }
+    g.restore();
+  }
+  function installMeasureButton()
+  {
+    if (document.getElementById('v2MeasureBtn')) return;
+    const ang = document.querySelector('[data-v2="angle"]') || document.querySelector('[data-tool="angle"]');
+    if (!ang || !ang.parentNode) return;
+    const b = document.createElement('button');
+    b.id = 'v2MeasureBtn';
+    b.className = 'tb';
+    b.dataset.v2 = 'measure';
+    b.title = t('measure.tool');
+    b.innerHTML = P(ICON.measure) + '<i class="caret"></i>';
+    b.__buildGroups = msrBuildGroups;
+    b.__v2groups = b.__buildGroups();
+    if (typeof window.__chalkWireDropdown === 'function')
+      window.__chalkWireDropdown(b, b.__v2groups, 'measure');
+    else
+      b.addEventListener('click', e => { e.stopPropagation(); openMenuGroups(b, b.__v2groups, 'measure', null); });
+    ang.parentNode.insertBefore(b, ang.nextSibling);
   }
 
   /* ---------------------------------------------------------
@@ -12251,6 +13577,8 @@ html.aur .v2pickbar
     if (HOVER) drawHoverLayer();
     if (PICK) drawPickLayer();
     ctx.restore();
+    /* 绘制中的实时尺寸（画圆半径 / 矩形两边 / 正方形边 / 直线长度），松手即消失 */
+    try { drawLiveDims(ctx); } catch (_) { }
   }
 
   const _render = render;
@@ -12579,6 +13907,13 @@ html.aur .v2pickbar
     if (s && s.__v2hidden) return;
     return _drawShape.apply(null, arguments);
   };
+  /* 测量标注：独立标注图层（不参与选择 / 变换 / 框选），每次绘制按引用实时重算 */
+  const _v2DrawMeasureBase = drawShape;
+  drawShape = function (g, s)
+  {
+    if (s && s.type === 'measure') { try { msrDraw(g, s); } catch (_) { } return; }
+    return _v2DrawMeasureBase.apply(null, arguments);
+  };
 
   let SPR = null;
   function sprParamFromCursor(s, p)
@@ -12716,7 +14051,7 @@ html.aur .v2pickbar
     PICK = { title: cfg.title || '点选', hint: cfg.hint || '在画布上点选',
       need: cfg.need || (cfg.any ? (cfg.min || 3) : 3), min: cfg.min || cfg.need || 3,
       any: !!cfg.any, type: cfg.type || 'pt', pts: [], stage: 0, v: -1,
-      run: cfg.run, thenVertex: !!cfg.thenVertex };
+      run: cfg.run, thenVertex: !!cfg.thenVertex, auto: !!cfg.auto, measure: cfg.measure || null };
     try { setTool('select'); } catch (_) { }
     pickBar.classList.add('show');
     pickText();
@@ -12832,7 +14167,7 @@ html.aur .v2pickbar
         if (d < bd)
         {
           bd = d;
-          best = { s: s, kind: 'seg', seg: sg, edge: isPoly(s) ? j : -1, pos: p };
+          best = { s: s, kind: 'seg', seg: sg, edge: (isPoly(s) || s.type === 'lines') ? j : -1, pos: p };
         }
       }
     }
@@ -12882,6 +14217,18 @@ html.aur .v2pickbar
       finishPick();
       return;
     }
+    if (PICK.type === 'poly')
+    {
+      /* 测量周长与面积：点中多边形（内部或边上）即选中 */
+      const c = msrPolyAt(p);
+      if (!c) { toast(t('measure.badpoly')); return; }
+      PICK.pts.length = 0;
+      PICK.pts.push(c);
+      pickText();
+      render();
+      if (PICK.auto) finishPick();
+      return;
+    }
     if (PICK.type === 'curve')
     {
       const c = curveCandAt(p);
@@ -12907,6 +14254,7 @@ html.aur .v2pickbar
     }
     pickText();
     render();
+    if (PICK.auto && PICK.pts.length >= PICK.need) { finishPick(); return; }
     if (PICK.type === 'curve' && PICK.pts.length === PICK.need) toast('选够了，按 Enter 确认');
     else if (PICK.pts.length >= (PICK.min || PICK.need)) toast('已选 ' + PICK.pts.length + ' 个，可继续点选，或按 Enter 确认');
   }
@@ -12941,7 +14289,21 @@ html.aur .v2pickbar
     for (const o of PICK.pts)
     {
       const q = o.pos;
-      if (o.kind === 'seg' || (o.s && !isPtShape(o.s) && o.vIndex === undefined))
+      if (o.kind === 'poly' && isPoly(o.s))
+      {
+        const vs = vertsOf(o.s);
+        g.beginPath();
+        vs.forEach((v, i) => { if (i) g.lineTo(v[0], v[1]); else g.moveTo(v[0], v[1]); });
+        g.closePath(); g.stroke();
+      }
+      else if (o.kind === 'poly' && isConic(o.s))
+      {
+        const pts = conicPts(conicOf(o.s), 72);
+        g.beginPath();
+        pts.forEach((v, i) => { if (i) g.lineTo(v[0], v[1]); else g.moveTo(v[0], v[1]); });
+        g.closePath(); g.stroke();
+      }
+      else if (o.kind === 'seg' || (o.s && !isPtShape(o.s) && o.vIndex === undefined))
       {
         const sg = o.seg || (o.s && segsOf(o.s)[0]);
         if (sg)
@@ -13114,8 +14476,10 @@ html.aur .v2pickbar
     if (angB) angB.title = t('tool.angle') + ' / ' + t('menu.judge') + ' / ' + t('menu.tri');
     const ptB = document.querySelector('[data-v2="pt"]');
     if (ptB) ptB.title = t('menu.discrete') + ' · ' + t('menu.spr');
+    const msB = document.getElementById('v2MeasureBtn');
+    if (msB) msB.title = t('measure.tool');
     /* 角度 / 离散点分组菜单：按当前语言重建内容（保留原数组引用以便点击回调读取最新文案） */
-    document.querySelectorAll('[data-v2="angle"],[data-v2="pt"]').forEach(el =>
+    document.querySelectorAll('[data-v2="angle"],[data-v2="pt"],[data-v2="measure"]').forEach(el =>
     {
       if (typeof el.__buildGroups !== 'function') return;
       const fresh = el.__buildGroups();
@@ -13315,6 +14679,96 @@ html.aur .v2pickbar
     centerTool: centerTool,
     triCircleTool: triCircleTool,
     bisectorTwo: bisectorTwo,
+    measureTool: measureTool,
+    measureInfo: s => { try { return msrInfo(s); } catch (_) { return null; } },
+    measureAt: id => { try { const s = msrFind(id); return s ? msrInfo(s) : null; } catch (_) { return null; } },
+    measureValue: (kind, target, edge) =>
+    {
+      /* 外部 / 测试取值（只读，不创建标注）：
+         kind='len'   target=图形名或 id（线段 / 直线 / 多线组 / 多边形），edge=多边形或线组的边号（默认 0）
+         kind='area'  target=多边形 / 圆 / 椭圆的名或 id（圆与椭圆返回周长 C 与面积 S）
+         kind='dist'  target=[点A, 点B]：点可为 mark 名、{name|id|poly, v}（多边形 v 号顶点；mark 忽略 v）
+         kind='angle' target=名称或 {id,edge} 的数组（2~3 条边），或单个多边形 / 线组名（取其全部边，最多 3 条）
+         返回与 measureInfo 相同的结构（含 lines 读数文本与数值），引用无效时返回 null */
+      try
+      {
+        const byName = n =>
+        {
+          if (n == null) return null;
+          if (typeof n === 'object') return n.id ? (msrFind(n.id) || null) : null;
+          const s = (IDX.get(n) || ALIAS.get(n) || null);
+          return s || msrFind(n);
+        };
+        const toRef = o =>
+        {
+          if (typeof o === 'string')
+          {
+            const s = byName(o);
+            return { id: s ? s.id : o, edge: (s && (isPoly(s) || s.type === 'lines')) ? 0 : -1 };
+          }
+          if (!o) return { id: '', edge: -1 };
+          let id = o.id;
+          if (!msrFind(id))
+          {
+            const s = byName(id);
+            if (s) id = s.id;
+          }
+          return { id: id, edge: (o.edge != null && o.edge >= 0) ? (o.edge | 0) : -1 };
+        };
+        if (kind === 'area')
+        {
+          const s = byName(target);
+          if (!s || !(isPoly(s) || isConic(s))) return null;
+          return msrInfo(msrProbe({ kind: 'area', id: s.id }));
+        }
+        if (kind === 'dist')
+        {
+          const arr = Array.isArray(target) ? target : [target, edge];
+          const toPt = x =>
+          {
+            if (x == null) return null;
+            let v = -1;
+            if (typeof x === 'object')
+            {
+              v = (x.v != null && x.v >= 0) ? (x.v | 0) : -1;
+              const s = byName(x.name != null ? x.name : (x.poly != null ? x.poly : x.id));
+              if (!s) return null;
+              if (s.type === 'mark') return { id: s.id, v: -1 };
+              return isPoly(s) ? { id: s.id, v: v < 0 ? 0 : v } : null;
+            }
+            const s = byName(x);
+            if (!s) return null;
+            if (s.type === 'mark') return { id: s.id, v: -1 };
+            return null;
+          };
+          const ra = toPt(arr[0]), rb = toPt(arr[1]);
+          if (!ra || !rb) return null;
+          return msrInfo(msrProbe({ kind: 'dist', a: ra, b: rb }));
+        }
+        if (kind === 'angle')
+        {
+          let refs = [];
+          if (Array.isArray(target))
+          {
+            refs = target.slice(0, 3).map(toRef);
+          }
+          else
+          {
+            const s = byName(target);
+            if (!s) return null;
+            const segs = segsOf(s);
+            refs = segs.map((_, i) => ({ id: s.id, edge: (isPoly(s) || s.type === 'lines') ? i : -1 }));
+          }
+          return msrInfo(msrProbe({ kind: 'angle', refs: refs }));
+        }
+        const s = byName(target);
+        if (!s) return null;
+        const ei = (isPoly(s) || s.type === 'lines') ? (edge == null ? 0 : edge | 0) : -1;
+        return msrInfo(msrProbe({ kind: 'len', id: s.id, edge: ei }));
+      }
+      catch (_) { return null; }
+    },
+    clearMeasures: clearMeasures,
     applyFn: applyFn,
     dict: DICT,
     dups: () => (dupSig ? dupSig.split('|') : []),
