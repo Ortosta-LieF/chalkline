@@ -228,11 +228,11 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 }
 
 /* 缩放提示 */
-#zoomChip{position:absolute;right:14px;bottom:calc(16px + env(safe-area-inset-bottom) + var(--ph,0px) + 58px);
-  height:26px;padding:0 10px;border-radius:13px;border:0;background:var(--panel-bg);color:var(--ink);
+#zoomChip{position:fixed;right:12px;top:calc(50px + env(safe-area-inset-top));bottom:auto;
+  width:72px;height:26px;padding:0;border-radius:13px;border:0;background:var(--panel-bg);color:var(--ink);
   box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(0,0,0,.10);font:inherit;font-size:11.5px;font-weight:600;
-  letter-spacing:.02em;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .18s,bottom .18s;
-  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);z-index:23}
+  letter-spacing:.02em;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .18s;
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);z-index:55}
 #zoomChip.show{opacity:1;pointer-events:auto}
 
 /* 右下角圆形按钮 */
@@ -283,7 +283,16 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 
 /* 首页：画布库列表 */
 #home{position:fixed;inset:0;z-index:90;background:var(--bg);display:none;flex-direction:column;
-  padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  scrollbar-width:thin;scrollbar-color:rgba(20,28,54,.18) transparent}
+#home::-webkit-scrollbar{width:6px;height:6px}
+#home::-webkit-scrollbar-track{background:transparent}
+#home::-webkit-scrollbar-thumb{background:rgba(20,28,54,.16);border-radius:99px}
+#home::-webkit-scrollbar-thumb:hover{background:rgba(20,28,54,.28)}
+html[data-ui-dark="1"] #home{scrollbar-color:rgba(255,255,255,.18) transparent}
+html[data-ui-dark="1"] #home::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16)}
+html[data-ui-dark="1"] #home::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.28)}
 #home.show{display:flex}
 #brand{display:block;align-self:flex-start;margin:0 0 12px;width:clamp(190px,22vw,250px);height:auto;max-width:100%;
   flex:0 0 auto;-webkit-user-select:none;user-select:none}
@@ -294,11 +303,72 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 #home .hnew{margin-left:auto;height:34px;padding:0 14px;border:0;border-radius:17px;background:var(--ink);color:var(--bg);
   font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:5px}
 #home .hnew svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
-#hgrid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
-  display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px;align-content:start;padding-bottom:10px}
-.lcard{position:relative;border-radius:14px;overflow:hidden;background:var(--press);box-shadow:0 0 0 1px var(--line);
-  cursor:pointer;transition:transform .12s,box-shadow .12s}
+/* 首页整体滚动：#hgrid 不再内部滚动，画布库堆满三排后自然向下溢出，由 #home 滚动查看 */
+#hgrid{flex:0 0 auto;overflow:visible;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px;align-content:start;
+  padding:2px 4px 10px 2px}
+.lcard{position:relative;border-radius:14px;overflow:hidden;background:var(--press);
+  cursor:pointer;transition:transform .16s ease,box-shadow .18s ease}
 .lcard:active{transform:scale(.985)}
+/* 卡片质感升级：浅色纸面渐变 + 极淡蓝紫晕 + 分层投影与内高光，告别一坨平灰 */
+.lcard{
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(47, 107, 255, .055), transparent 58%),
+    radial-gradient(110% 90% at 100% 100%, rgba(162, 89, 230, .045), transparent 60%),
+    linear-gradient(168deg, #fcfdff 0%, #f5f7fb 52%, #eef1f7 100%);
+  box-shadow:
+    0 0 0 1px rgba(20, 28, 54, .075),
+    0 1px 2px rgba(20, 30, 60, .04),
+    0 14px 28px -20px rgba(28, 44, 98, .34),
+    inset 0 1px 0 rgba(255, 255, 255, .85);
+}
+.lcard:hover{
+  box-shadow:
+    0 0 0 1px rgba(47, 107, 255, .18),
+    0 2px 4px rgba(20, 30, 60, .05),
+    0 18px 34px -20px rgba(28, 44, 98, .42),
+    inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+.lcard img{background:linear-gradient(180deg, #ffffff, #f7f8fc);}
+/* 暗色主题：深色玻璃渐变 + 微蓝紫晕 */
+html[data-ui-dark="1"] .lcard{
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(127, 163, 255, .085), transparent 58%),
+    radial-gradient(110% 90% at 100% 100%, rgba(180, 130, 255, .055), transparent 60%),
+    linear-gradient(168deg, #2e2f36 0%, var(--press) 52%, #202127 100%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .07),
+    0 1px 2px rgba(0, 0, 0, .35),
+    0 14px 28px -18px rgba(0, 0, 0, .65),
+    inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+html[data-ui-dark="1"] .lcard:hover{
+  box-shadow:
+    0 0 0 1px rgba(127, 163, 255, .22),
+    0 2px 4px rgba(0, 0, 0, .4),
+    0 18px 34px -18px rgba(0, 0, 0, .7),
+    inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+html[data-ui-dark="1"] .lcard img{background:linear-gradient(180deg, #1d1e23, #23242a);}
+/* 墨绿黑板主题：深绿玻璃渐变 */
+html[data-theme="board"] .lcard{
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, .075), transparent 58%),
+    radial-gradient(110% 90% at 100% 100%, rgba(255, 255, 255, .04), transparent 60%),
+    linear-gradient(168deg, #437567 0%, var(--press) 55%, #335f50 100%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .09),
+    0 14px 28px -18px rgba(0, 0, 0, .55),
+    inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+html[data-theme="board"] .lcard:hover{
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .18),
+    0 2px 4px rgba(0, 0, 0, .35),
+    0 18px 34px -18px rgba(0, 0, 0, .6),
+    inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+html[data-theme="board"] .lcard img{background:linear-gradient(180deg, #356355, #2b5448);}
 .lcard img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--bg)}
 .lcard .lmeta{padding:8px 10px 9px;display:flex;flex-direction:column;gap:2px}
 .lcard .lname{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -392,7 +462,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 #dlgOk{height:34px;padding:0 18px;border:0;border-radius:9px;background:var(--ink);color:var(--bg);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 
 /* 橡皮大小条 */
-#eraseBar{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom) + var(--ph,0px) + 58px);
+#eraseBar{position:fixed;left:50%;bottom:calc(32px + var(--btn) + env(safe-area-inset-bottom) + var(--ph,0px));
   transform:translateX(-50%) translateY(8px);white-space:nowrap;max-width:calc(100vw - 20px);
   display:none;align-items:center;gap:5px;padding:6px 9px;border-radius:14px;background:var(--panel-bg);
   box-shadow:0 0 0 1px var(--line),0 8px 28px rgba(0,0,0,.12);z-index:25;
@@ -535,6 +605,440 @@ html[data-theme-dark] #settings .setHint.warn,html.aur #settings .setHint.warn{c
 @media (max-height:520px){
   #settings .setHead p{display:none}
   #settings .setScroll{padding-top:10px}
+}
+
+/* ============================================================
+   DOCK 布局（工作区副本 v2）：
+   顶部右上仅撤销 / 重做；底部 Dock 与翻页 / 设置并排；小屏改上下双排
+   ============================================================ */
+:root{ --dockh:78px; --fabw:150px; --setupw:210px; --gridw:312px; }
+/* 顶栏脱离文档流，缩成右上角两枚动作按钮，不占画布高度；
+   同时避免 backdrop-filter 成为 fixed 后代的 containing block */
+#bar{
+  position:absolute!important; right:12px; top:calc(10px + env(safe-area-inset-top));
+  z-index:60; padding:0; background:transparent!important; border:0!important;
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+  gap:4px; align-items:center; justify-content:flex-end;
+}
+#bar .vsep{ display:none!important; }
+#acts{ display:flex; gap:4px; align-items:center; }
+#acts .tb:first-child{ margin-left:0; }
+#acts .vsep{ display:none!important; }
+#acts .tb{
+  width:34px; height:34px; border-radius:10px; background:var(--panel-bg);
+  box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(0,0,0,.10);
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+}
+#acts .tb:hover{ background:var(--press); }
+#acts .tb:not([data-dock="top"]){ display:none!important; }
+/* 画布库首页：屏幕左上角独立按钮 */
+#dockHomeBtn{
+  position:fixed!important; left:12px; top:calc(10px + env(safe-area-inset-top)); z-index:60;
+  display:grid!important; place-items:center;
+  width:34px; height:34px; border-radius:10px; padding:0;
+  background:var(--panel-bg); color:var(--ink);
+  box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(0,0,0,.10);
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+}
+#dockHomeBtn:hover{ background:var(--press); }
+
+/* 左下独立设置块：标点 / DSL / 保存 / 设置，四枚与翻页栏同款分离圆钮 */
+#dockSetup{
+  position:fixed!important; z-index:61;
+  left:12px; bottom:calc(18px + env(safe-area-inset-bottom) + var(--ph,0px));
+  display:flex!important; align-items:center; gap:10px;
+}
+#dockSetup .tb{
+  flex:0 0 auto; position:relative; z-index:2;
+  width:40px; height:40px; border-radius:50%; border:0; padding:0;
+  display:grid; place-items:center; cursor:pointer;
+  background:var(--panel-bg); color:var(--ink);
+  box-shadow:0 0 0 1px var(--line),0 6px 20px rgba(0,0,0,.14);
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); transition:transform .12s;
+}
+#dockSetup .tb:active{ transform:scale(.92); }
+#dockSetup .tb svg{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; overflow:visible; }
+
+/* #tools 本体即底部 Dock，保持水平居中 */
+#tools{
+  position:fixed!important; z-index:60;
+  left:50%; bottom:calc(12px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  display:flex!important; align-items:center; gap:2px;
+  padding:6px 8px; border-radius:18px;
+  background:var(--panel-bg);
+  -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:0 0 0 1px var(--line),0 10px 34px rgba(0,0,0,.18);
+  max-width:calc(100vw - var(--setupw) - var(--fabw) - 24px); overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+}
+#tools::-webkit-scrollbar{ display:none; }
+#tools .tb{ flex:0 0 auto; width:var(--btn); height:var(--btn); }
+/* 两段式点击：点图标切封面工具，再点同一图标展开下拉；不再用小三角 */
+#tools .tb .caret{ display:none!important; }
+/* 下拉限制高度并允许滚动，避免顶部被裁切 */
+#tdrop{ max-height:calc(100vh - 18px); overflow-y:auto; overscroll-behavior:contain; }
+#tdrop::-webkit-scrollbar{ width:6px; }
+#tdrop::-webkit-scrollbar-thumb{ background:var(--line); border-radius:3px; }
+/* 图标网格下拉：一排五个、两排十个，宽度固定，快捷键落在图标右下角 */
+#tdrop.dock-grid{ gap:0; padding:9px; width:var(--gridw); max-width:calc(100vw - 16px); }
+#tdrop.dock-grid .dgrid{ display:grid; grid-template-columns:repeat(5,54px); gap:6px; justify-content:center; }
+#tdrop.dock-grid .ti{
+  position:relative; width:54px; height:54px; padding:0; margin:0;
+  display:grid; place-items:center; border-radius:11px;
+  background:var(--press); border:1px solid var(--line);
+}
+#tdrop.dock-grid .ti svg{ width:25px; height:25px; }
+#tdrop.dock-grid .ti > span:not(.k){ display:none; }
+#tdrop.dock-grid .ti .k{
+  position:absolute; right:4px; bottom:2px; margin:0; padding:0;
+  font-size:10px; line-height:1; font-weight:600; color:var(--muted);
+}
+#tdrop.dock-grid .ti.on{ background:var(--ink); color:var(--bg); border-color:var(--ink); }
+#tdrop.dock-grid .ti.on .k{ color:var(--bg); opacity:.8; }
+/* 更多菜单的类别色标：标题前圆点 + 每格左上角小色点，一眼区分工具类别 */
+#tdrop.dock-grid .tg{
+  padding:2px 3px 0; margin:0; display:flex; align-items:center; gap:5px;
+  font-size:10.5px; font-weight:600; color:var(--muted);
+}
+#tdrop.dock-grid .tg::before{
+  content:''; width:7px; height:7px; border-radius:50%; background:var(--gc,#2f6bff); flex:0 0 auto;
+}
+#tdrop.dock-grid .ti::before{
+  content:''; position:absolute; left:5px; top:5px; width:6px; height:6px;
+  border-radius:50%; background:var(--gc,transparent); opacity:.95;
+}
+#tdrop.dock-grid.no-badge .ti::before{ display:none; }
+/* 更多菜单：纯文字、一排两个；作为居中独立框展示（类似 DSL 面板） */
+#tdrop.dock-modal{
+  left:50%!important; top:50%!important; transform:translate(-50%,-50%);
+  width:min(460px, calc(100vw - 32px)); max-width:none; max-height:min(74vh, 620px);
+  padding:10px 12px 12px; border-radius:15px; z-index:170;
+  box-shadow:0 0 0 1px var(--line),0 26px 70px rgba(0,0,0,.22);
+}
+#tdrop.dock-modal .tmodal-head{
+  display:flex; align-items:center; gap:8px; margin:0 2px 8px; padding-bottom:7px;
+  border-bottom:1px solid var(--line);
+}
+#tdrop.dock-modal .tmodal-dot{ width:7px; height:7px; border-radius:50%; background:var(--hl); box-shadow:0 0 0 3px rgba(47,107,255,.14); flex:0 0 auto; }
+#tdrop.dock-modal .tmodal-head b{ font-size:13px; font-weight:600; letter-spacing:.01em; }
+#tdrop.dock-modal .tmodal-sub{ color:var(--muted); font-size:11px; margin-right:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#tdrop.dock-modal .tmodal-x{
+  flex:0 0 auto; width:24px; height:24px; padding:0; border:0; border-radius:8px;
+  background:var(--press); color:var(--muted); font:inherit; font-size:16px; line-height:1; cursor:pointer;
+  display:grid; place-items:center;
+}
+#tdrop.dock-modal .tmodal-x:hover{ color:var(--ink); }
+#tdrop.dock-text{ gap:0; padding:7px; width:var(--gridw); max-width:calc(100vw - 16px); }
+#tdrop.dock-modal.dock-text{ width:min(460px, calc(100vw - 32px)); max-width:none; padding:10px 12px 12px; }
+#tdrop.dock-text .dgrid{ display:grid; grid-template-columns:repeat(2,1fr); gap:4px; }
+#tdrop.dock-text .ti{
+  position:relative; min-height:30px; padding:4px 8px; margin:0;
+  display:flex; align-items:center; justify-content:center; text-align:center;
+  border-radius:10px; background:var(--press); border:1px solid var(--line);
+  font-size:12px; line-height:1.3; color:var(--ink);
+}
+#tdrop.dock-text .ti svg{ display:none!important; }
+#tdrop.dock-text .ti > span:not(.k){ display:inline; }
+#tdrop.dock-text .ti .k{
+  position:absolute; right:6px; top:50%; transform:translateY(-50%); margin:0; padding:0;
+  font-size:10px; line-height:1; font-weight:600; color:var(--muted);
+}
+#tdrop.dock-text .ti.on{ background:var(--ink); color:var(--bg); border-color:var(--ink); }
+#tdrop.dock-text .ti.on .k{ color:var(--bg); opacity:.8; }
+#tdrop.dock-text .ti::before{
+  content:''; position:absolute; left:6px; top:50%; transform:translateY(-50%);
+  width:6px; height:6px; border-radius:50%; background:var(--gc,transparent); opacity:.95;
+}
+#tdrop.dock-text.no-badge .ti::before{ display:none; }
+#tdrop.dock-text .tg{
+  grid-column:1 / -1; padding:1px 3px 0; margin:0; display:flex; align-items:center; gap:5px;
+  font-size:10px; font-weight:600; color:var(--muted);
+}
+#tdrop.dock-text .tg::before{
+  content:''; width:7px; height:7px; border-radius:50%; background:var(--gc,#2f6bff); flex:0 0 auto;
+}
+#tools .vsep{ flex:0 0 auto; width:1px; height:20px; background:var(--line); margin:0 3px; }
+/* 收进“更多 / 图形”菜单的原按钮 */
+#tools #v2MeasureBtn,#tools #v2GmarkBtn,#tools [data-v2="angle"],
+#tools [data-tool="curve"],#tools #v2ptBtn,#tools [data-group="g-tri"],
+#tools [data-group="g-round"],#tools [data-group="g-quad"],
+#tools #dockHomeBtn{ display:none!important; }
+/* 颜色圆圈放在 Dock 内，改为静态排布 */
+#inkDot{
+  position:static!important; right:auto!important; bottom:auto!important;
+  width:26px; height:26px; margin:0 3px; flex:0 0 auto;
+  background:var(--press); box-shadow:inset 0 0 0 1px var(--line);
+  -webkit-backdrop-filter:none; backdrop-filter:none; transition:transform .12s;
+}
+#inkDot i{ inset:3px; }
+
+/* 底部浮层上移避让 Dock；翻页 / 设置横排与 Dock 并排 */
+#props{ bottom:calc(16px + var(--dockh) + env(safe-area-inset-bottom)); }
+#fabs{
+  right:12px; bottom:calc(18px + env(safe-area-inset-bottom) + var(--ph,0px));
+  flex-direction:row; gap:6px;
+}
+#fabs .fab{ width:40px; height:40px; }
+#fabs .fabsep{ flex:0 0 auto; width:1px; height:24px; background:var(--line); margin:0 2px; align-self:center; }
+/* 设置栏折叠按钮（仅小屏显示） */
+#dockSetup .setup-toggle{ display:none!important; }
+/* 屏幕大小不足：Dock 挪到顶部居中，设置栏折叠成按钮贴在 Dock 左侧 */
+@media (max-width:960px), (max-height:520px){
+  #tools{
+    left:50%; top:calc(10px + env(safe-area-inset-top)); bottom:auto;
+    transform:translateX(-50%);
+    max-width:calc(100vw - 190px); gap:1px; padding:6px;
+  }
+  #dockSetup{
+    left:calc(50% - var(--dockhw, 180px) - 46px);
+    top:calc(10px + env(safe-area-inset-top)); bottom:auto;
+    gap:6px; flex-direction:column; align-items:center;
+  }
+  #dockSetup .setup-toggle{ display:grid!important; }
+  #dockSetup .tb:not(.setup-toggle){ display:none!important; }
+  #dockSetup.open .tb{ display:grid!important; }
+  #eraseBar{
+    top:calc(10px + env(safe-area-inset-top) + var(--btn) + 22px); bottom:auto;
+  }
+  #fabs{
+    right:12px; bottom:calc(12px + env(safe-area-inset-bottom) + var(--ph,0px));
+    gap:6px;
+  }
+}
+@media (max-width:620px){
+  :root{ --dockh:70px; }
+  #tools{ gap:1px; padding:6px 5px; }
+  #dockSetup{ gap:5px; }
+  #dockSetup .tb{ width:36px; height:36px; }
+  #fabs{ gap:5px; }
+  #fabs .fab{ width:36px; height:36px; }
+  #tdrop.dock-grid .dgrid{ grid-template-columns:repeat(5,48px); gap:5px; }
+  #tdrop.dock-grid .ti{ width:48px; height:48px; }
+}
+@media (max-height:520px) and (min-width:961px){
+  #tools{ bottom:calc(6px + env(safe-area-inset-bottom)); }
+  #dockSetup{ bottom:calc(6px + env(safe-area-inset-bottom)); }
+  #fabs{ bottom:calc(6px + env(safe-area-inset-bottom)); }
+  :root{ --dockh:60px; }
+}
+/* 极光：Dock 内按钮沿用顶部同款高亮 */
+html.aur #tools .tb.on, html.aur #tools .tb.on:hover
+{
+  background:transparent!important; color:#fff!important; border:0!important;
+  box-shadow:none!important; -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+  overflow:visible;
+}
+html.aur #tools .tb.on svg, html.aur #tools .tb.on .caret::before,
+html.aur #dockSetup .tb.on svg{ stroke:#fff!important; color:#fff!important; border-color:#fff!important; }
+/* DSL 的 </> 文字：非激活时保持墨色（背景是浅色面板），只有激活极光滑块垫底时才转白 */
+html.aur #dockSetup .v2tg{ color:var(--ink)!important; }
+html.aur #dockSetup .tb.on .v2tg{ color:#fff!important; }
+/* 极光滑块搬进 Dock 后：按钮自带光斑让位给滑块，图标压在滑块之上 */
+html.aur #tools .tb.on::before { display:none!important; content:none!important; }
+html.aur #dockSetup .tb.on, html.aur #dockSetup .tb.on:hover
+{
+  background:transparent!important; color:#fff!important; border:0!important;
+  box-shadow:none!important; -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+  overflow:visible;
+}
+html.aur #dockSetup .tb.on::before { display:none!important; content:none!important; }
+#tools .tb { position:relative; z-index:2; }
+/* 极光模式下仍保留菜单的类别色标 */
+html.aur #tdrop.dock-grid .ti::before{
+  inset:auto; left:5px; top:5px; width:6px; height:6px; z-index:1;
+  background:var(--gc,transparent); opacity:.95;
+}
+html.aur #tdrop.dock-text .ti::before{
+  inset:auto; left:6px; top:50%; transform:translateY(-50%); width:6px; height:6px; z-index:1;
+  background:var(--gc,transparent); opacity:.95;
+}
+/* 设置面板始终压在 Dock 之上 */
+#settings{ z-index:120; }
+
+/* 极光玻璃开启时：Dock 栏与所有下拉菜单沿用设置页的玻璃设计语言 */
+html.aur #tools,
+html.aur #tdrop,
+html.aur #eraseBar{
+  background:
+    radial-gradient(92% 58% at 0% 0%, rgba(47, 107, 255, .22), transparent 58%),
+    radial-gradient(78% 52% at 100% 4%, rgba(162, 89, 230, .20), transparent 60%),
+    radial-gradient(95% 46% at 55% 100%, rgba(23, 166, 115, .17), transparent 62%),
+    linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo));
+  border:1px solid var(--aglass-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .58),
+    inset 0 0 0 1px rgba(255, 255, 255, .12),
+    0 18px 54px rgba(30, 70, 190, .26),
+    0 0 0 1px rgba(120, 150, 255, .16);
+  -webkit-backdrop-filter:blur(28px) saturate(185%);
+  backdrop-filter:blur(28px) saturate(185%);
+}
+html.aur #tdrop .ti:hover{ background:var(--aglass-field); }
+html.aur #tdrop.dock-modal .tmodal-x{ background:var(--aglass-field); box-shadow:inset 0 1px 0 rgba(255,255,255,.42), inset 0 0 0 1px var(--aglass-line-soft); }
+
+/* 极光开启时：设置栏四枚按钮、小屏折叠按钮与翻页栏「画布册」按钮也套用同款晕彩流光玻璃，
+   亮度刻意比 Dock 栏更暗淡；每个按钮的光斑位置与配色都错开，避免背景长得一模一样。
+   首页（画布库首页）不参与光效。 */
+html.aur #dockSetup .tb:not(.on),
+html.aur #fabBook{
+  color:var(--ink);
+  border:1px solid var(--aglass-line-soft);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .46),
+    inset 0 0 0 1px rgba(255, 255, 255, .08),
+    0 6px 18px rgba(30, 70, 190, .15),
+    0 0 0 1px rgba(120, 150, 255, .10);
+  -webkit-backdrop-filter:blur(24px) saturate(150%);
+  backdrop-filter:blur(24px) saturate(150%);
+  transition:transform .12s, filter .16s;
+}
+/* 标点：左上蓝光 + 右下紫光（偏暗） */
+html.aur #dockSetup .tb[data-tool="mark"]:not(.on){
+  background:
+    radial-gradient(120% 110% at 12% 8%, rgba(47, 107, 255, .15), transparent 60%),
+    radial-gradient(105% 105% at 92% 96%, rgba(162, 89, 230, .11), transparent 62%),
+    linear-gradient(160deg, var(--aglass-hi), var(--aglass-lo));
+}
+/* DSL：右上紫光 + 左下青绿（偏暗） */
+html.aur #dockSetup #v2Toggle:not(.on){
+  background:
+    radial-gradient(120% 110% at 88% 8%, rgba(162, 89, 230, .15), transparent 60%),
+    radial-gradient(108% 108% at 8% 94%, rgba(23, 166, 115, .11), transparent 62%),
+    linear-gradient(200deg, var(--aglass-hi), var(--aglass-lo));
+}
+/* 保存：底部绿光 + 左侧蓝光（偏暗） */
+html.aur #dockSetup .tb[title^="保存"]:not(.on){
+  background:
+    radial-gradient(120% 115% at 50% 102%, rgba(23, 166, 115, .15), transparent 62%),
+    radial-gradient(95% 95% at 6% 18%, rgba(47, 107, 255, .11), transparent 60%),
+    linear-gradient(150deg, var(--aglass-hi), var(--aglass-lo));
+}
+/* 设置：右下紫光 + 左上湖蓝（偏暗） */
+html.aur #dockSetup .tb[title="设置"]:not(.on){
+  background:
+    radial-gradient(115% 110% at 84% 90%, rgba(162, 89, 230, .14), transparent 60%),
+    radial-gradient(100% 100% at 10% 6%, rgba(47, 170, 214, .12), transparent 60%),
+    linear-gradient(210deg, var(--aglass-hi), var(--aglass-lo));
+}
+/* 小屏折叠按钮：左下蓝光 + 右上紫光（偏暗） */
+html.aur #dockSetupToggle:not(.on){
+  background:
+    radial-gradient(120% 110% at 20% 84%, rgba(47, 107, 255, .14), transparent 60%),
+    radial-gradient(115% 110% at 90% 12%, rgba(162, 89, 230, .11), transparent 62%),
+    linear-gradient(140deg, var(--aglass-hi), var(--aglass-lo));
+}
+/* 画布册（全部画布）：顶部青光 + 底部紫晕 + 左中蓝晕（偏暗，且与设置栏各钮错开） */
+html.aur #fabBook{
+  background:
+    radial-gradient(115% 105% at 50% 0%, rgba(23, 166, 115, .15), transparent 58%),
+    radial-gradient(110% 105% at 50% 104%, rgba(162, 89, 230, .13), transparent 60%),
+    radial-gradient(85% 85% at 4% 52%, rgba(47, 107, 255, .11), transparent 62%),
+    linear-gradient(170deg, var(--aglass-hi), var(--aglass-lo));
+}
+html.aur #dockSetup .tb:not(.on):hover,
+html.aur #fabBook:hover{
+  filter:brightness(1.05);
+  -webkit-filter:brightness(1.05);
+}
+
+/* 极光玻璃：数学符号菜单 / 标点输入卡片 / 颜色圆点弹层也套用晕彩流光 */
+html.aur #mathPanel{
+  background:
+    radial-gradient(105% 135% at 4% 0%, rgba(47, 107, 255, .22), transparent 58%),
+    radial-gradient(90% 125% at 96% 8%, rgba(162, 89, 230, .19), transparent 62%),
+    radial-gradient(92% 105% at 50% 108%, rgba(23, 166, 115, .13), transparent 62%),
+    linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo));
+  border:1px solid var(--aglass-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .58),
+    inset 0 0 0 1px rgba(255, 255, 255, .12),
+    0 18px 54px rgba(30, 70, 190, .26),
+    0 0 0 1px rgba(120, 150, 255, .16);
+  -webkit-backdrop-filter:blur(26px) saturate(175%);
+  backdrop-filter:blur(26px) saturate(175%);
+}
+html.aur #mathPanel .mtab:not(.on),
+html.aur #mathPanel .msym,
+html.aur #mathClose,
+html.aur #markEdit .symBtn{
+  background:var(--aglass-field);
+  color:var(--ink);
+  box-shadow:inset 0 1px 0 rgba(255, 255, 255, .44), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #mathPanel .mtab:not(.on):hover,
+html.aur #mathPanel .msym:hover,
+html.aur #mathClose:hover,
+html.aur #markEdit .symBtn:hover{ background:var(--aglass-field-hi); }
+html.aur #markEdit{
+  background:
+    radial-gradient(105% 135% at 0% 100%, rgba(23, 166, 115, .18), transparent 60%),
+    radial-gradient(95% 130% at 100% 0%, rgba(47, 107, 255, .19), transparent 62%),
+    radial-gradient(85% 110% at 92% 100%, rgba(162, 89, 230, .14), transparent 62%),
+    linear-gradient(160deg, var(--aglass-hi), var(--aglass-lo));
+  border:1px solid var(--aglass-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .58),
+    inset 0 0 0 1px rgba(255, 255, 255, .12),
+    0 16px 46px rgba(30, 70, 190, .24),
+    0 0 0 1px rgba(120, 150, 255, .15);
+  -webkit-backdrop-filter:blur(24px) saturate(170%);
+  backdrop-filter:blur(24px) saturate(170%);
+}
+html.aur #markInput{
+  background:var(--aglass-field);
+  color:var(--ink);
+  box-shadow:inset 0 1px 0 rgba(255, 255, 255, .44), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #markInput:focus{
+  box-shadow:inset 0 1px 0 rgba(255, 255, 255, .44), 0 0 0 2px rgba(47, 107, 255, .38);
+}
+html.aur #markOk{
+  background:var(--aurora-grad);
+  color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255, 255, 255, .35), 0 3px 10px rgba(42, 85, 212, .24);
+}
+html.aur #txtSymBtn{
+  background:
+    radial-gradient(115% 135% at 8% 0%, rgba(47, 107, 255, .18), transparent 58%),
+    radial-gradient(95% 125% at 95% 100%, rgba(162, 89, 230, .15), transparent 62%),
+    linear-gradient(160deg, var(--aglass-hi), var(--aglass-lo));
+  border:1px solid var(--aglass-line-soft);
+  color:var(--ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .48),
+    inset 0 0 0 1px rgba(255, 255, 255, .08),
+    0 8px 22px rgba(30, 70, 190, .18);
+  -webkit-backdrop-filter:blur(20px) saturate(160%);
+  backdrop-filter:blur(20px) saturate(160%);
+}
+html.aur #inkPop{
+  background:
+    radial-gradient(95% 140% at 6% 0%, rgba(47, 107, 255, .21), transparent 58%),
+    radial-gradient(82% 130% at 96% 12%, rgba(162, 89, 230, .18), transparent 62%),
+    radial-gradient(95% 115% at 52% 108%, rgba(23, 166, 115, .14), transparent 62%),
+    linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo));
+  border:1px solid var(--aglass-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .58),
+    inset 0 0 0 1px rgba(255, 255, 255, .12),
+    0 18px 48px rgba(30, 70, 190, .26),
+    0 0 0 1px rgba(120, 150, 255, .16);
+  -webkit-backdrop-filter:blur(26px) saturate(175%);
+  backdrop-filter:blur(26px) saturate(175%);
+}
+html.aur #inkPop .ipw:hover,
+html.aur #inkPop .ipl:hover{ background:var(--aglass-field); }
+html.aur #inkPop .ipw.on,
+html.aur #inkPop .ipl.on{ background:var(--aglass-field-hi); }
+html.aur #inkPop .ipmore{ border-top-color:var(--aglass-line-soft); }
+html.aur #inkPop .iphex{
+  background:var(--aglass-field);
+  border-color:transparent;
+  color:var(--ink);
+  box-shadow:inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #inkPop .ipsw.on i{
+  box-shadow:inset 0 0 0 1px rgba(0, 0, 0, .08), 0 0 0 2px rgba(255, 255, 255, .35), 0 0 0 3.6px rgba(47, 107, 255, .85);
 }
 </style>
 </head>
@@ -735,6 +1239,15 @@ html[data-theme-dark] #settings .setHint.warn,html.aur #settings .setHint.warn{c
               <button data-page-node-id="PnUZrEJqQjZjef1nRyZiEq" class="chip" data-bt="0">无限画布</button>
               <button data-page-node-id="A1cZDA5KmCX1ODoMduCgrO" class="chip" data-bt="1">有限画布</button>
             </div>
+          </section>
+
+          <section class="setCard">
+            <h4 data-i18n="set.snap">交点吸附</h4>
+            <div class="row" id="setSnap">
+              <button class="chip" data-snap="1" data-i18n="set.snap.on">开启</button>
+              <button class="chip" data-snap="0" data-i18n="set.snap.off">关闭</button>
+            </div>
+            <p class="setHint" data-i18n="set.snap.hint">绘制直线端点与离散点时，自动吸附到交点、切点与圆心。</p>
           </section>
 
           <section class="setCard">
@@ -958,6 +1471,8 @@ function loadPrefs(){
   pre.unitPx=Math.max(1, Math.min(2000, Math.round(upx)));
   let unm=typeof pre.unitName==='string' ? pre.unitName.trim() : '';
   pre.unitName=(unm||'u').slice(0,6);
+  /* 交点吸附：默认开启 */
+  pre.snapIntersect = pre.snapIntersect !== false;
 }
 function savePrefs(){ try{ localStorage.setItem('sketch.prefs',JSON.stringify(pre)); }catch(_){} }
 
@@ -1084,7 +1599,7 @@ const ICON={
   undo:'<path d="M9.2 7.6H14a4.6 4.6 0 010 9.2H8"/><path d="M11.7 4.8L8.5 7.6l3.2 2.8"/>',
   redo:'<path d="M14.8 7.6H10a4.6 4.6 0 000 9.2h6"/><path d="M12.3 4.8l3.2 2.8-3.2 2.8"/>',
   save:'<path d="M12 4.4v9.4"/><path d="M8.5 10.3L12 13.8l3.5-3.5"/><path d="M5 15.6v3h14v-3"/>',
-  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 008 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H2a2 2 0 010-4h.09A1.65 1.65 0 004.6 8a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 3.6a1.65 1.65 0 001-1.51V2a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 8a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>'
+  gear:'<g transform="translate(2.4 2.4) scale(0.8)" stroke-width="2.15"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 008 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H2a2 2 0 010-4h.09A1.65 1.65 0 004.6 8a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 3.6a1.65 1.65 0 001-1.51V2a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 8a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></g>'
 };
 Object.assign(ICON,{
   eraser:'<path d="M8.6 18.4L4.5 14.3a1.7 1.7 0 010-2.4l7-7a1.7 1.7 0 012.4 0l4.1 4.1a1.7 1.7 0 010 2.4l-5.3 5.3z"/><path d="M20 19.6h-8.4"/><path d="M9.6 8.4l4.9 4.9"/>',
@@ -1116,7 +1631,9 @@ const GROUPS=[
     {id:'marker',icon:'marker',name:'马克笔',key:'Y',tool:'marker',
      desc:'宽扁笔头、半透明，适合标题与涂色'},
     {id:'pencil',icon:'pencil',name:'铅笔',key:'U',tool:'pencil',
-     desc:'颗粒感的细线，适合草图'}
+     desc:'颗粒感的细线，适合草图'},
+    {id:'curve',icon:'curve',name:'任意曲线',key:'B',tool:'curve',
+     desc:'随笔自由绘制连续曲线'}
   ]},
   {id:'g-eraser',icon:'eraser',title:'橡皮：对象橡皮 / 细节橡皮',items:[
     {id:'oerase',icon:'eraser',name:'对象橡皮',key:'Z',tool:'oerase',
@@ -1166,9 +1683,20 @@ function mkBtn(icon,title){
   b.className='tb'; b.title=title; b.innerHTML=P(ICON[icon]);
   return b;
 }
+/* Dock 两段式点击：当前不在该工具上时先切到封面工具；只要已经在该工具上，再点就直接展开下拉。
+   下拉不因鼠标移出/悬停而关闭，只有选定工具、切换工具、点菜单外才关。 */
+let dockArmed=null;
+function dockTwoStep(key, coverFn, openFn, isOnFn){
+  if(menuFor===key) return;              /* 菜单已打开：保持打开，重复点击不关闭 */
+  let on=false;
+  try{ on = (typeof isOnFn==='function') ? !!isOnFn() : false; }catch(_){}
+  if(on){ try{ openFn(); }catch(err){ toast((err&&err.message)||String(err)); } return; }
+  try{ coverFn(); }catch(_){}
+}
 function buildTools(){
   toolsEl.innerHTML=''; actsEl.innerHTML='';
   const homeBtn=mkBtn('home','画布库首页（退出自动保存）');
+  homeBtn.id='dockHomeBtn';
   homeBtn.addEventListener('click',goHome);
   toolsEl.appendChild(homeBtn);
   const hs=document.createElement('div'); hs.className='vsep'; toolsEl.appendChild(hs);
@@ -1184,15 +1712,23 @@ function buildTools(){
     // 组按钮
     const cur=g.items[0].id;
     const b=document.createElement('button');
-    b.className='tb'; b.dataset.group=g.id; b.title=g.items.map(i=>i.name).join(' / ');
-    b.innerHTML=P(ICON[g.items[0].icon])+'<i class="caret"></i>';
+    b.className='tb'; b.dataset.group=g.id; b.dataset.twostep=g.id; b.title=g.items.map(i=>i.name).join(' / ');
+    b.innerHTML=P(ICON[g.items[0].icon]);
     toolsEl.appendChild(b);
     GROUPBTN[g.id]={btn:b, items:g.items, cur};
-    b.addEventListener('click',e=>{ e.stopPropagation(); menuFor===g.id?closeMenu():openMenu(g,b); });
-    if(!COARSE){
-      b.addEventListener('pointerenter',()=>{ clearTimeout(menuTimer); menuTimer=setTimeout(()=>openMenu(g,b),140); });
-      b.addEventListener('pointerleave',()=>{ clearTimeout(menuTimer); menuTimer=setTimeout(closeMenu,300); });
-    }
+    b.addEventListener('click',e=>{
+      e.stopPropagation();
+      /* Dock 副本：两段式——当前不在该组工具上先切封面工具；已在该工具上则直接展开下拉 */
+      if(window.__dockReady){
+        dockTwoStep(g.id,
+          ()=>setTool(g.cur||g.items[0].id),
+          ()=>openMenu(g,b),
+          ()=>g.items.some(it=>it.id===activeId || it.id===tool));
+        return;
+      }
+      if(menuFor===g.id) return;
+      openMenu(g,b);
+    });
   });
   // 右侧动作
   function act(icon,title,fn){
@@ -1220,32 +1756,60 @@ let menuFor=null, menuTimer=0, popAnchor=null, menuBtn=null, activeId='select', 
 /* 统一的工具栏下拉：所有下拉（线型组 / 圆组 / 方组 / 离散点 / 角度判断）共用 #tdrop。
    打开下拉时只弹出菜单，绝不改动当前工具的 .on 状态、图标与幽灵滑块位置 ——
    当前工具的图标保持白色，选择菜单项后才由 setTool 切换。 */
-function openPop(rect, items, curId, onPick, key, anchorEl){
+const DOCK_GROUP_COLORS=['#2f6bff','#0b8a66','#a259e6','#e0702b','#d4437d','#2b8fb8'];
+function openPop(rect, items, curId, onPick, key, anchorEl, opts){
   clearTimeout(menuTimer);
   if(menuBtn && menuBtn!==anchorEl) menuBtn.classList.remove('menuopen');
   menuBtn=anchorEl||null;
   if(menuBtn) menuBtn.classList.add('menuopen');
   menuFor=key; popAnchor=anchorEl||null;
-  dropEl.innerHTML=items.map(it=>{
-    if(it.section) return `<div class="tg">${esc(it.title)}</div>`;
+  const grid=!!(opts && opts.grid), badge=!!(opts && opts.badge), textMode=!!(opts && opts.text), modal=!!(opts && opts.modal);
+  dropEl.classList.toggle('dock-grid',grid);
+  dropEl.classList.toggle('dock-text',textMode);
+  dropEl.classList.toggle('dock-modal',modal);
+  dropEl.classList.toggle('no-badge',grid && !badge);
+  let gc=DOCK_GROUP_COLORS[0], gi=0;
+  let body=items.map(it=>{
+    if(it.section){
+      gc=DOCK_GROUP_COLORS[(gi++)%DOCK_GROUP_COLORS.length];
+      return `<div class="tg" style="--gc:${gc}">${esc(it.title)}</div>`;
+    }
     const on=it.on!=null ? !!it.on : (curId!=null && curId===it.id);
-    const ic=(it.icon && ICON[it.icon]) ? P(ICON[it.icon]) : '';
-    return `<button class="ti${on?' on':''}" data-id="${esc(it.id)}"${it.desc?` title="${esc(it.desc)}"`:''}>${ic}<span>${esc(it.name)}</span>${it.key?`<span class="k">${esc(it.key)}</span>`:''}</button>`;
+    /* 纯文字模式不渲染图标 */
+    const ic=(!textMode && it.icon && ICON[it.icon]) ? P(ICON[it.icon]) : '';
+    /* 网格模式：只留图标 + 右下角快捷键，类别色标区分更多工具 */
+    const kraw=grid
+      ? (it.key!=null && it.key!=='' ? it.key : (/^[\w→+\-]{1,4}$/.test(it.hint||'') ? it.hint : ''))
+      : it.key;
+    const st=(grid||textMode) ? ` style="--gc:${gc}"` : '';
+    /* 更多菜单（纯文字模式）不显示右下角灰色提示小字 */
+    const keyHtml=(!textMode && kraw) ? `<span class="k">${esc(kraw)}</span>` : '';
+    return `<button class="ti${on?' on':''}" data-id="${esc(it.id)}" title="${esc(it.desc||it.name||'')}"${st}>${ic}<span>${esc(it.name)}</span>${keyHtml}</button>`;
   }).join('');
+  /* 真正把网格容器加进 DOM（此前 CSS 有 .dgrid 样式却从未生成该节点，导致下拉一直竖排） */
+  if(grid || textMode) body=`<div class="dgrid">${body}</div>`;
+  if(modal) body=`<div class="tmodal-head"><span class="tmodal-dot"></span><b>更多工具</b><span class="tmodal-sub">点选工具后自动关闭</span><button class="tmodal-x" type="button" aria-label="关闭">×</button></div>`+body;
+  dropEl.innerHTML=body;
+  const mClose=dropEl.querySelector('.tmodal-x');
+  if(mClose) mClose.addEventListener('click',e=>{ e.stopPropagation(); closeMenu(); });
   dropEl.querySelectorAll('.ti').forEach(el=>{
     el.addEventListener('click',()=>{ const id=el.dataset.id; closeMenu(); onPick(id); });
   });
   dropEl.classList.add('show');
-  const dw=dropEl.offsetWidth, dh=dropEl.offsetHeight;
-  let left=rect.left;
-  if(left+dw>window.innerWidth-8) left=Math.max(8,window.innerWidth-dw-8);
-  let top=rect.bottom+6;
-  if(top+dh>window.innerHeight-8) top=Math.max(8,rect.top-dh-6);
-  dropEl.style.left=left+'px'; dropEl.style.top=top+'px';
-  if(!COARSE){
-    dropEl.onpointerenter=()=>clearTimeout(menuTimer);
-    dropEl.onpointerleave=()=>{ clearTimeout(menuTimer); menuTimer=setTimeout(closeMenu,300); };
+  if(modal){
+    /* 居中的独立模态框，不跟随按钮定位 */
+    dropEl.style.left=''; dropEl.style.top='';
+  }else{
+    const dw=dropEl.offsetWidth, dh=dropEl.offsetHeight;
+    let left=rect.left;
+    if(left+dw>window.innerWidth-8) left=Math.max(8,window.innerWidth-dw-8);
+    let top=rect.bottom+6;
+    if(top+dh>window.innerHeight-8) top=Math.max(8,rect.top-dh-6);
+    dropEl.style.left=left+'px'; dropEl.style.top=top+'px';
   }
+  /* 不在移出/悬停时自动关闭：仅在选中项、切换工具、点击菜单外时关闭 */
+  dropEl.onpointerenter=null;
+  dropEl.onpointerleave=null;
 }
 /* 把“分组菜单”（可带小标题；项可带 icon/name/label/key/hint/on()/run()）转成 openPop 使用的列表 */
 function menuGroupsToList(groups, curId){
@@ -1261,14 +1825,14 @@ function menuGroupsToList(groups, curId){
   });
   return { list:list, map:map };
 }
-function openMenuGroups(anchor, groups, key, curId){
+function openMenuGroups(anchor, groups, key, curId, opts){
   if(!anchor) return;
   const mm=menuGroupsToList(groups, curId);
   openPop(anchor.getBoundingClientRect(), mm.list, null, id=>{
     const it=mm.map.get(id);
     if(it && typeof it.run==='function'){ try{ it.run(); }catch(err){ toast((err&&err.message)||String(err)); } }
     else if(it && it.id!=null) setTool(it.id);
-  }, key, anchor);
+  }, key, anchor, opts);
 }
 function openMenu(g,btn){
   openMenuGroups(btn, [{ title:'', items:g.items }], g.id, g.cur);
@@ -1284,19 +1848,9 @@ function wireDropdown(anchor, groups, key, curId){
   if(!anchor) return;
   anchor.addEventListener('click', e=>{
     e.stopPropagation();
-    if(menuFor===key){ closeMenu(); return; }
+    if(menuFor===key) return;             /* 已打开则保持打开 */
     openMenuGroups(anchor, groups, key, curId);
   });
-  if(!COARSE){
-    anchor.addEventListener('pointerenter', ()=>{
-      clearTimeout(menuTimer);
-      menuTimer=setTimeout(()=>{ if(menuFor!==key) openMenuGroups(anchor, groups, key, curId); },140);
-    });
-    anchor.addEventListener('pointerleave', ()=>{
-      clearTimeout(menuTimer);
-      menuTimer=setTimeout(closeMenu,300);
-    });
-  }
 }
 window.__chalkWireDropdown=wireDropdown;
 window.__chalkMenuOpen=openMenuGroups;
@@ -1305,10 +1859,10 @@ window.__chalkMenuIsOpen=key=>menuFor===key;
 window.__chalkMenuKey=()=>menuFor;
 document.addEventListener('pointerdown',e=>{
   if(!menuFor) return;
-  if(dropEl.contains(e.target)) return;
-  if(popAnchor && popAnchor.contains(e.target)) return;
-  if(e.target.closest && e.target.closest('[data-group]')) return;
-  closeMenu();
+  if(dropEl.contains(e.target)) return;          /* 点菜单内部：不关 */
+  if(popAnchor && popAnchor.contains(e.target)) return; /* 点当前锚点：保持打开 */
+  if(e.target.closest && e.target.closest('[data-group]')) return; /* 组按钮由 click 切换菜单 */
+  closeMenu();                                   /* 点菜单外：明确关闭 */
 },true);
 
 let undoBtn=null, redoBtn=null;
@@ -1324,7 +1878,7 @@ function findItem(id){
    整个过渡只操作 SVG/CSS 属性，不进 Canvas 绘制循环；默认 420ms，先快后慢。 */
 let AUR_LQ_DURATION = 420;
 const aurLq = {
-  svg: null, ghost: null, bar: null, els: null,
+  svg: null, ghost: null, bar: null, host: null, els: null,
   raf: 0, active: false, from: null, to: null, t0: 0,
   lastEl: null, lastRect: null
 };
@@ -1345,13 +1899,13 @@ function aurLqInit(){
   return true;
 }
 function aurLqSize(){
-  const bar = aurLq.bar, svg = aurLq.svg;
-  const w = Math.max(1, bar.clientWidth), h = Math.max(1, bar.clientHeight);
+  const host = aurLq.host || aurLq.bar, svg = aurLq.svg;
+  const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
   svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
 }
 function aurLqRectOf(el){
-  const bar = aurLq.bar;
-  const br = bar.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const host = aurLq.host || aurLq.bar;
+  const br = host.getBoundingClientRect(), r = el.getBoundingClientRect();
   let rad = 10;
   try{ rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 10; }catch(_){}
   const x = r.left - br.left, y = r.top - br.top;
@@ -1377,6 +1931,16 @@ function aurLqHide(){
   if(aurLq.raf){ cancelAnimationFrame(aurLq.raf); aurLq.raf = 0; }
   aurLq.active = false;
   if(aurLq.svg) aurLq.svg.style.display = 'none';
+}
+/* 极光跟随当前工具：把高亮层挂在激活按钮所在的栏（顶部 #bar 或底部 #tools），
+   坐标基准随之切换。跨栏时强制落位，避免从旧栏"飞"过来。 */
+function aurLqAttach(host){
+  if(!host || aurLq.host === host) return;
+  aurLqHide();
+  if(aurLq.ghost) host.appendChild(aurLq.ghost);
+  if(aurLq.svg) host.appendChild(aurLq.svg);
+  aurLq.host = host;
+  aurLq.lastEl = null; aurLq.lastRect = null;
 }
 function aurLqSetRect(el, x, y, w, h, r){
   el.setAttribute('x', x.toFixed(2)); el.setAttribute('y', y.toFixed(2));
@@ -1502,14 +2066,23 @@ function syncAuroraGhost(snap){
     aurLq.lastEl = null; aurLq.lastRect = null;
     return;
   }
-  aurLqSize();
-  const active = bar.querySelector('#tools .tb.on, #acts .tb.on, #acts .v2toggle.on');
+  /* 顶部动作工具优先；其次 Dock 绘制工具与左下独立设置块的激活态 */
+  const active =
+    [...bar.querySelectorAll('#acts .tb.on, #acts .v2toggle.on')].find(el=>el.getBoundingClientRect().width>0) ||
+    [...bar.querySelectorAll('#tools .tb.on, #tools .v2toggle.on, #dockSetup .tb.on, #dockSetup .v2toggle.on')].find(el=>el.getBoundingClientRect().width>0) ||
+    null;
   if(!active){
     aurLqHide();
     g.style.transition = 'none'; g.style.opacity = '0';
     aurLq.lastEl = null; aurLq.lastRect = null;
     return;
   }
+  /* 工具在哪，极光就在哪：顶部工具画在 #bar，Dock 画在 #tools，设置块画在 #dockSetup。 */
+  let host = bar;
+  if(active.closest('#tools')) host = document.getElementById('tools') || bar;
+  else if(active.closest('#dockSetup')) host = document.getElementById('dockSetup') || bar;
+  if(aurLq.host !== host){ aurLqAttach(host); snap = true; }
+  aurLqSize();
   const r = aurLqRectOf(active);
   if(!(r.w > 0 && r.h > 0)){ aurLqHide(); g.style.opacity = '0'; return; }
   const prev = aurLq.lastRect;
@@ -1545,16 +2118,77 @@ function syncAuroraGhost(snap){
   aurLq.raf = requestAnimationFrame(step);
 }
 function syncToolUI(){
-  Object.entries(btnMap).forEach(([k,b])=>b.classList.toggle('on',k===tool));
+  Object.entries(btnMap).forEach(([k,b])=>{
+    const on=(k===tool);
+    b.classList.toggle('on',on);
+    /* Dock 副本：隐藏按钮不亮，避免极光滑块落到不可见元素上 */
+    if(b.classList.contains('on') && b.getBoundingClientRect().width===0) b.classList.remove('on');
+  });
   Object.entries(GROUPBTN).forEach(([gid,g])=>{
     const it=g.items.find(x=>x.id===activeId);
     if(it){
-      if(g.cur!==it.id){ g.cur=it.id; g.btn.innerHTML=P(ICON[it.icon])+'<i class="caret"></i>'; }
+      if(g.cur!==it.id){ g.cur=it.id; g.btn.innerHTML=P(ICON[it.icon]); }
       g.btn.classList.add('on');
+      if(g.btn.getBoundingClientRect().width===0) g.btn.classList.remove('on');
     } else {
       g.btn.classList.remove('on');
     }
   });
+  /* Dock 副本：图形 / 更多按钮的封面图标跟随当前工具，点图标即切封面工具 */
+  try{
+    const sb=window.__dockShapeBtn, mb=window.__dockMoreBtn;
+    const SHAPE_IDS=['rt','iso','scalene','circle','ellipse','rect','square','para','rhombus','trap'];
+    if(sb){
+      const isShape=SHAPE_IDS.indexOf(activeId)>=0;
+      if(isShape) window.__dockShapeCur=activeId;
+      const curId=window.__dockShapeCur||'rect';
+      const it=findItem(curId);
+      if(sb.dataset.cur!==curId){
+        sb.dataset.cur=curId;
+        sb.innerHTML=P(ICON[it&&it.icon]||ICON.rect);
+      }
+      sb.title='图形：'+(it?it.name:'矩形')+'（点图标切换，再点一次展开选其它图形）';
+      sb.classList.toggle('on', isShape);
+    }
+    if(mb){
+      let pick=null, sprAdd=false;
+      try{ if(typeof window.__chalkPickInfo==='function') pick=window.__chalkPickInfo(); }catch(_){}
+      try{ if(typeof window.__chalkSprAdd==='function') sprAdd=!!window.__chalkSprAdd(); }catch(_){}
+      if(!pick && typeof PICK!=='undefined') pick=PICK;
+      if(!sprAdd && typeof SPR_ADD!=='undefined') sprAdd=!!SPR_ADD;
+      let moreId=window.__dockMoreCur||'angle.adjust', moreIcon=window.__dockMoreIcon||'angle', moreName='角度调整';
+      if(pick && pick.measure){
+        const MI={len:'measure',dist:'measureDist',ang:'measureAng',area:'measureArea'};
+        moreId='measure.'+pick.measure; moreIcon=MI[pick.measure]||'measure'; moreName='测量';
+      }
+      else if(pick && pick.gmark){
+        const g=pick.gmark;
+        if(/^tick[123]$/.test(g)){ moreId='tick'+g.slice(4); moreIcon='markTick'+g.slice(4); }
+        else if(/^par[12]$/.test(g)){ moreId='par'+g.slice(3); moreIcon='markPar'+g.slice(3); }
+        else if(g==='right'){ moreId='right'; moreIcon='markRight'; }
+        else if(g==='mid'){ moreId='mid'; moreIcon='markMid'; }
+        else { moreId='gm'; moreIcon='markTick'; }
+        moreName='几何记号';
+      }
+      else if(tool==='v2pt'){
+        if(sprAdd){ moreId='v2pt.spr'; moreIcon='v2dotSpr'; moreName='动点'; }
+        else { moreId='v2pt.discrete'; moreIcon='v2dotDiscrete'; moreName='离散点'; }
+      }
+      else if(window.__dockMoreCur){
+        moreId=window.__dockMoreCur;
+        moreIcon=window.__dockMoreIcon||'angle';
+      }
+      window.__dockMoreCur=moreId; window.__dockMoreIcon=moreIcon;
+      if(mb.dataset.cur!==moreId+':'+moreIcon){
+        mb.dataset.cur=moreId+':'+moreIcon;
+        mb.innerHTML=P(ICON[moreIcon]||ICON.angle);
+      }
+      mb.title='更多：'+moreName+'（点图标使用当前封面工具，再点一次展开选其它工具）';
+      const angleCover=(moreId==='angle.adjust');
+      const moreOn=(tool==='v2pt'||(tool==='angle'&&angleCover)||!!pick||sprAdd);
+      mb.classList.toggle('on', !!moreOn);
+    }
+  }catch(_){}
   syncAuroraGhost();
 }
 window.syncAuroraGhost = syncAuroraGhost;
@@ -1590,7 +2224,7 @@ function syncInkDot(){
 window.syncInkDot=syncInkDot;
 const eraseBarEl=document.getElementById('eraseBar');
 function syncEraseBar(){
-  eraseBarEl.classList.toggle('show', eraserActive());
+  eraseBarEl.classList.toggle('show', tool==='derase');
   eraseBarEl.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', +b.dataset.ew===eraserW));
 }
 eraseBarEl.addEventListener('click',e=>{
@@ -1600,6 +2234,10 @@ eraseBarEl.addEventListener('click',e=>{
 });
 
 function setTool(id){
+  /* 切换/选定工具时，所有已打开的下拉菜单立即关闭 */
+  try{ if(typeof closeMenu==='function' && (menuFor || dropEl.classList.contains('show'))) closeMenu(); }catch(_){}
+  /* 文字编辑中切换工具：先提交，避免格式栏残留 */
+  try{ if(typeof editing!=='undefined' && editing && typeof commitText==='function') commitText(); }catch(_){}
   const it=findItem(id);
   const t=(it&&it.tool)||id;
   if(it){
@@ -3444,8 +4082,10 @@ function addPt(p){
   if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>1.1) pts.push(p);
 }
 function snapMarkPoint(p, exclude, radiusPx){
+  if(typeof pre!=='undefined' && pre && pre.snapIntersect === false) return null;
   computeCands();
-  const R=(radiusPx || (COARSE?34:26))/view.k;
+  /* 交点吸附范围与动点吸附范围保持一致（18px / 触控 24px） */
+  const R=(radiusPx || (COARSE?24:18))/view.k;
   let best=null, bd=R;
   for(const c of markCands){
     if(exclude && Math.hypot(c[0]-exclude[0], c[1]-exclude[1])<6) continue;
@@ -3580,8 +4220,10 @@ te.addEventListener('blur',()=>{
     if(!editing) return;
     if(mathOpen) return;
     if(Date.now()-mathPressAt<600) return;
+    if(Date.now()-(window.__fmtBarPressAt||0)<700) return;
     const ae=document.activeElement;
     if(ae===txtSymBtn || (ae && mathPanel.contains(ae))) return;
+    if(ae && ae.closest && ae.closest('#v2FmtBar')) return;
     commitText();
   },0);
 });
@@ -6367,6 +7009,8 @@ function syncSettings(){
   const pg=pages[curPage];
   document.querySelectorAll('#setPage .chip').forEach(b=>
     b.classList.toggle('on', !!pg && (!!pg.bounded)===(b.dataset.bt==='1')));
+  document.querySelectorAll('#setSnap .chip').forEach(b=>
+    b.classList.toggle('on', (b.dataset.snap==='1') === (pre.snapIntersect !== false)));
   const ink=document.getElementById('inkSw');
   ink.style.background=(THEMES[pre.bg]||THEMES.white).ink;
   syncInputSettingsUI();
@@ -6647,6 +7291,16 @@ function setBounded(on){
 }
 document.querySelectorAll('#setPage .chip').forEach(b=>{
   b.addEventListener('click',()=>setBounded(b.dataset.bt==='1'));
+});
+document.querySelectorAll('#setSnap .chip').forEach(b=>{
+  b.addEventListener('click',()=>{
+    const on = b.dataset.snap === '1';
+    if((pre.snapIntersect !== false) === on) return;
+    pre.snapIntersect = on;
+    savePrefs();
+    syncSettings();
+    toast(uiL('交点吸附：' + (on ? '开启' : '关闭'), 'Intersection snap: ' + (on ? 'on' : 'off')));
+  });
 });
 function applyBtnSize(){
   const v=SIZEVAR[pre.size]||SIZEVAR.m;
@@ -7232,7 +7886,6 @@ html.aur .ti.on .k { color: rgba(255, 255, 255, .75); }
 
 /* ---------- 画布库首页 ---------- */
 html.aur #home .hnew,
-html.aur #home .hopen,
 html.aur #gallery .gnew
 {
   position: relative;
@@ -7250,7 +7903,6 @@ html.aur #gallery .gnew
   will-change: transform, opacity;
 }
 html.aur #home .hnew::before,
-html.aur #home .hopen::before,
 html.aur #gallery .gnew::before
 {
   content: '';
@@ -7265,23 +7917,36 @@ html.aur #gallery .gnew::before
   animation: auroraFlow 14s linear infinite;
 }
 html.aur #home .hnew svg,
-html.aur #home .hopen svg,
 html.aur #gallery .gnew svg
 {
   stroke: #ffffff;
   color: #ffffff;
 }
-html.aur #home .hopen:hover { background: var(--aurora-grad); filter: brightness(1.07); }
 html.aur #home .hnew:hover,
 html.aur #gallery .gnew:hover { filter: brightness(1.06); }
-/* 「打开」用更轻的极光玻璃（次要按钮），保持可读 */
-html.aur #home .hopen
-{
-  background: linear-gradient(135deg,
-    rgba(47, 107, 255, .92) 0%, rgba(23, 166, 115, .88) 45%, rgba(162, 89, 230, .92) 100%);
+/* 「打开」按钮：与设置栏 / 画布册一致的暗淡晕彩流光玻璃（浅底墨字，不再用强极光渐变） */
+html.aur #home .hopen{
+  background:
+    radial-gradient(120% 150% at 8% 12%, rgba(47, 107, 255, .15), transparent 62%),
+    radial-gradient(120% 150% at 94% 88%, rgba(162, 89, 230, .12), transparent 64%),
+    linear-gradient(160deg, var(--aglass-hi), var(--aglass-lo));
+  color: var(--ink);
+  border: 1px solid var(--aglass-line-soft);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, .4),
-    0 3px 12px rgba(47, 107, 255, .18);
+    inset 0 1px 0 rgba(255, 255, 255, .46),
+    inset 0 0 0 1px rgba(255, 255, 255, .08),
+    0 6px 18px rgba(30, 70, 190, .15),
+    0 0 0 1px rgba(120, 150, 255, .10);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  transition: transform .12s, filter .16s;
+}
+html.aur #home .hopen:hover{
+  background:
+    radial-gradient(120% 150% at 8% 12%, rgba(47, 107, 255, .15), transparent 62%),
+    radial-gradient(120% 150% at 94% 88%, rgba(162, 89, 230, .12), transparent 64%),
+    linear-gradient(160deg, var(--aglass-hi), var(--aglass-lo));
+  filter: brightness(1.05);
 }
 
 /* 绑定文件：磨砂极光描边的玻璃片 */
@@ -7300,19 +7965,25 @@ html.aur #home .hfile
   transition: all .3s cubic-bezier(.25, 1, .5, 1);
 }
 
-/* 画布库卡片上的「⋯」与「全部画布」页的关闭 / 删除按钮 */
+/* 画布库卡片上的「⋯」：同款暗淡晕彩流光玻璃（与设置栏一致，墨色三点） */
 html.aur .lcard .lmore
 {
-  background: var(--aurora-grad);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, .32);
+  background:
+    radial-gradient(120% 120% at 86% 10%, rgba(23, 166, 115, .15), transparent 60%),
+    radial-gradient(115% 115% at 12% 92%, rgba(162, 89, 230, .12), transparent 62%),
+    linear-gradient(205deg, var(--aglass-hi), var(--aglass-lo));
+  color: var(--ink);
+  border: 1px solid var(--aglass-line-soft);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, .4),
-    0 2px 8px rgba(0, 0, 0, .18);
-  -webkit-backdrop-filter: blur(10px) saturate(170%);
-  backdrop-filter: blur(10px) saturate(170%);
-  transition: all .3s cubic-bezier(.25, 1, .5, 1);
+    inset 0 1px 0 rgba(255, 255, 255, .46),
+    inset 0 0 0 1px rgba(255, 255, 255, .08),
+    0 4px 12px rgba(30, 70, 190, .15),
+    0 0 0 1px rgba(120, 150, 255, .10);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  transition: transform .12s, filter .16s;
 }
+html.aur .lcard .lmore:hover{ filter: brightness(1.06); -webkit-filter: brightness(1.06); }
 html.aur #gallery .gclose
 {
   background: linear-gradient(135deg,
@@ -8181,6 +8852,58 @@ html.aur .v2pickbar
   -webkit-backdrop-filter: blur(24px) saturate(185%);
   backdrop-filter: blur(24px) saturate(185%);
 }
+
+/* 极光开启时：选中图形后的颜色 / 粗细属性条也套用同款晕彩流光玻璃 */
+html.aur #props{
+  background:
+    radial-gradient(88% 140% at 4% 0%, rgba(47, 107, 255, .20), transparent 58%),
+    radial-gradient(74% 130% at 96% 10%, rgba(162, 89, 230, .17), transparent 60%),
+    radial-gradient(86% 120% at 52% 108%, rgba(23, 166, 115, .14), transparent 62%),
+    linear-gradient(164deg, var(--aglass-hi), var(--aglass-lo));
+  border:1px solid var(--aglass-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .58),
+    inset 0 0 0 1px rgba(255, 255, 255, .12),
+    0 14px 40px rgba(30, 70, 190, .24),
+    0 0 0 1px rgba(120, 150, 255, .15);
+  -webkit-backdrop-filter:blur(26px) saturate(180%);
+  backdrop-filter:blur(26px) saturate(180%);
+}
+html.aur #props .sw i{
+  transition:transform .12s, box-shadow .16s;
+}
+html.aur #props .sw:hover i{
+  transform:scale(1.08);
+  box-shadow:inset 0 0 0 1px rgba(0, 0, 0, .10), 0 0 10px rgba(47, 107, 255, .38);
+}
+html.aur #props .sw.on i{
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, .08),
+    0 0 0 2px var(--panel-bg),
+    0 0 0 3.4px var(--ink),
+    0 0 11px rgba(47, 107, 255, .50);
+}
+html.aur #props .wb,
+html.aur #props .pb{
+  transition:background .16s, box-shadow .16s, transform .12s;
+}
+html.aur #props .wb:hover,
+html.aur #props .pb:hover{
+  background:var(--aglass-field);
+  box-shadow:inset 0 1px 0 rgba(255, 255, 255, .42), 0 0 0 1px var(--aglass-line-soft);
+}
+html.aur #props .wb.on{
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, .35),
+    0 4px 12px rgba(47, 107, 255, .34),
+    0 0 14px rgba(162, 89, 230, .26);
+}
+html.aur #props .pb.on{
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, .35),
+    0 4px 12px rgba(47, 107, 255, .34),
+    0 0 14px rgba(162, 89, 230, .26);
+}
 </style>
 <script id="v2-core">
 /* ============================================================
@@ -8840,6 +9563,10 @@ html.aur .v2pickbar
   i18n('set.page', '画布类型', 'Canvas type');
   i18n('set.page.inf', '无限画布', 'Infinite');
   i18n('set.page.fin', '有限画布', 'Bounded');
+  i18n('set.snap', '交点吸附', 'Intersection snap');
+  i18n('set.snap.on', '开启', 'On');
+  i18n('set.snap.off', '关闭', 'Off');
+  i18n('set.snap.hint', '绘制直线端点与离散点时，自动吸附到交点、切点与圆心。', 'Snap line endpoints and free points to intersections, tangency points and centers.');
   i18n('set.ink', '图形默认颜色', 'Default stroke color');
   i18n('set.ink.auto', '随背景自动调整', 'Auto-adjust with background');
   i18n('set.hint.local', '目前只存在本机存储', 'Currently saved locally only');
@@ -11651,6 +12378,9 @@ html.aur .v2pickbar
   let vlock = false;
   let PICK = null;          /* 点选流程状态：{title,hint,need,min,any,type,pts[],stage,v,run} */
   let SPR_ADD = false;      /* 动点工具：下一次点击在边/圆上放动点 */
+  /* 主脚本（Dock 封面同步）读取点选状态用：v2-core 为独立作用域，无法直接访问 PICK / SPR_ADD */
+  window.__chalkPickInfo = () => (PICK ? { measure: PICK.measure || null, gmark: PICK.gmark || null } : null);
+  window.__chalkSprAdd = () => !!SPR_ADD;
   let selectedLines = [];   /* 角平分线等“选线”流程已选中的边；每次开始/结束/取消都必须清空 */
   let pickField = null;
   let picking = null;
@@ -11848,17 +12578,19 @@ html.aur .v2pickbar
       {
         title: t('menu.discrete'), items: [
           {
-            id: 'v2pt.discrete', icon: 'v2dot', name: t('menu.discrete'), hint: t('menu.discrete.hint'),
+            id: 'v2pt.discrete', icon: 'v2dotDiscrete', name: t('menu.discrete'), hint: t('menu.discrete.hint'),
             on: () => tool === 'v2pt' && !SPR_ADD,
             run: () => { SPR_ADD = false; setTool('v2pt'); }
           },
           {
-            id: 'v2pt.spr', icon: 'v2dot', name: t('menu.spr'), hint: t('menu.spr.hint'),
+            id: 'v2pt.spr', icon: 'v2dotSpr', name: t('menu.spr'), hint: t('menu.spr.hint'),
             on: () => tool === 'v2pt' && SPR_ADD,
             run: () =>
             {
-              SPR_ADD = true;
               setTool('v2pt');
+              /* setTool 可能会取消上一个点选流程并重置 SPR_ADD，这里必须放在其后重新置位 */
+              SPR_ADD = true;
+              try { syncToolUI(); } catch (_) { }
               toast(t('spr.tool'));
             }
           }
@@ -11901,7 +12633,7 @@ html.aur .v2pickbar
     if (typeof window.__chalkMenuIsOpen === 'function' && window.__chalkMenuIsOpen(k)) { closeDrop(); return; }
     openDrop(anchor, groups, k);
   }
-  window.addEventListener('resize', closeDrop);
+  /* 下拉仅在选中工具 / 切换工具 / 点击菜单外时关闭，窗口尺寸变化不自动关闭 */
   document.addEventListener('keydown', e =>
   {
     if (e.key === 'Escape')
@@ -12221,27 +12953,27 @@ html.aur .v2pickbar
       b.__buildGroups = () => ([
         {
           title: t('menu.angle'), items: [
-            { id: 'angle.adjust', label: t('menu.angleAdj'), hint: 'G', on: () => tool === 'angle', run: () => setTool(tool === 'angle' ? 'select' : 'angle') },
-            { id: 'angle.bisector', label: t('menu.angleBi'), hint: '2', run: () => bisectorTwo() }
+            { id: 'angle.adjust', icon: 'angle', label: t('menu.angleAdj'), hint: 'G', on: () => tool === 'angle', run: () => setTool('angle') },
+            { id: 'angle.bisector', icon: 'angleBi', label: t('menu.angleBi'), hint: '2', run: () => bisectorTwo() }
           ]
         },
         {
           title: t('menu.judge'), items: [
-            { id: 'judge.inline', label: t('menu.inline'), hint: '3', run: () => judge('inline') },
-            { id: 'judge.circle', label: t('menu.incil'), hint: '3', run: () => judge('circle') }
+            { id: 'judge.inline', icon: 'judgeInline', label: t('menu.inline'), hint: '3', run: () => judge('inline') },
+            { id: 'judge.circle', icon: 'judgeCircle', label: t('menu.incil'), hint: '3', run: () => judge('circle') }
           ]
         },
         {
           title: t('menu.tri'), items: [
-            { id: 'tri.median', label: t('menu.median'), hint: 'V→L', run: () => triTool('median') },
-            { id: 'tri.altitude', label: t('menu.altitude'), hint: 'V→L', run: () => triTool('altitude') },
-            { id: 'tri.bisector', label: t('menu.bisector'), hint: 'V→L', run: () => triTool('bisector') },
-            { id: 'tri.centroid', label: t('menu.centroid'), hint: '1', run: () => centerTool('centroid') },
-            { id: 'tri.orthocenter', label: t('menu.orthocenter'), hint: '1', run: () => centerTool('orthocenter') },
-            { id: 'tri.incenter', label: t('menu.incenter'), hint: '1', run: () => centerTool('incenter') },
-            { id: 'tri.circumcenter', label: t('menu.circumcenter'), hint: '1', run: () => centerTool('circumcenter') },
-            { id: 'tri.incircle', label: t('menu.incircle'), hint: '1', run: () => triCircleTool('incircle') },
-            { id: 'tri.circumcircle', label: t('menu.circumcircle'), hint: '1', run: () => triCircleTool('circumcircle') }
+            { id: 'tri.median', icon: 'triCover', label: t('menu.median'), hint: 'V→L', run: () => triTool('median') },
+            { id: 'tri.altitude', icon: 'triCover', label: t('menu.altitude'), hint: 'V→L', run: () => triTool('altitude') },
+            { id: 'tri.bisector', icon: 'triCover', label: t('menu.bisector'), hint: 'V→L', run: () => triTool('bisector') },
+            { id: 'tri.centroid', icon: 'triCover', label: t('menu.centroid'), hint: '1', run: () => centerTool('centroid') },
+            { id: 'tri.orthocenter', icon: 'triCover', label: t('menu.orthocenter'), hint: '1', run: () => centerTool('orthocenter') },
+            { id: 'tri.incenter', icon: 'triCover', label: t('menu.incenter'), hint: '1', run: () => centerTool('incenter') },
+            { id: 'tri.circumcenter', icon: 'triCover', label: t('menu.circumcenter'), hint: '1', run: () => centerTool('circumcenter') },
+            { id: 'tri.incircle', icon: 'triCover', label: t('menu.incircle'), hint: '1', run: () => triCircleTool('incircle') },
+            { id: 'tri.circumcircle', icon: 'triCover', label: t('menu.circumcircle'), hint: '1', run: () => triCircleTool('circumcircle') }
           ]
         }
       ]);
@@ -12278,7 +13010,30 @@ html.aur .v2pickbar
     markTick: '<path d="M4.6 12h14.8"/><path d="M9.4 9.4v5.2M12.6 9.4v5.2"/>',
     markPar: '<path d="M4.6 12h14.8"/><path d="M8.6 9.2l2.6 2.8-2.6 2.8M13.6 9.2l2.6 2.8-2.6 2.8"/>',
     markRight: '<path d="M4 19.2h16"/><path d="M4 19.2V5.6"/><path d="M8.8 19.2v-4.4h4.4"/>',
-    markMid: '<path d="M4.4 12h15.2"/><path d="M10.3 9.2v5.6M13.7 9.2v5.6"/>'
+    markMid: '<path d="M4.4 12h15.2"/><path d="M10.3 9.2v5.6M13.7 9.2v5.6"/>',
+    angleBi: '<path d="M4.2 18.6h15.6"/><path d="M4.2 18.6L17.4 5.4"/><path d="M9.6 18.6L16 12.2"/><path d="M10.2 15.6a4.4 4.4 0 00-1.4-3.1"/>',
+    judgeInline: '<path d="M3.6 12h16.8"/><circle cx="6.4" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="17.6" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+    judgeCircle: '<circle cx="12" cy="12" r="8"/><circle cx="7.8" cy="7.8" r="1.4" fill="currentColor" stroke="none"/><circle cx="16.2" cy="7.8" r="1.4" fill="currentColor" stroke="none"/><circle cx="7.8" cy="16.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="16.2" cy="16.2" r="1.4" fill="currentColor" stroke="none"/>',
+    triMedian: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M12 4.8L8.2 18.6"/><circle cx="8.2" cy="18.6" r="1.2" fill="currentColor" stroke="none"/>',
+    triAltitude: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M12 4.8V18.6"/><path d="M12 16.4h2.2v2.2"/>',
+    triBisector: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M12 4.8L9.4 18.6"/>',
+    triCenter: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M12 4.8v13.8M4.4 18.6L12 11.4l7.6 7.2"/><circle cx="12" cy="11.4" r="1.7" fill="currentColor" stroke="none"/>',
+    triIncircle: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><circle cx="12" cy="14.2" r="3.1"/>',
+    triCircumcircle: '<circle cx="12" cy="12.6" r="8"/><path d="M4.9 17.6L12 5l7.1 12.6z"/>',
+    /* 更多工具专用：彼此可区分、在 Dock 封面 22px 下不拥挤 */
+    markTick1: '<path d="M4.6 12h14.8"/><path d="M12 8.8v6.4"/>',
+    markTick2: '<path d="M4.6 12h14.8"/><path d="M10.1 8.8v6.4M13.9 8.8v6.4"/>',
+    markTick3: '<path d="M4.6 12h14.8"/><path d="M8.4 8.8v6.4M12 8.8v6.4M15.6 8.8v6.4"/>',
+    markPar1: '<path d="M6.6 18.2L11 5.8"/><path d="M13.4 18.2L17.8 5.8"/>',
+    markPar2: '<path d="M5.2 18.2L9.2 5.8"/><path d="M10.4 18.2L14.4 5.8"/><path d="M15.6 18.2L19.6 5.8"/>',
+    triCentroid: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M12 4.8v13.8M4.4 18.6L15.8 11.7"/><circle cx="12" cy="14" r="1.7" fill="currentColor" stroke="none"/>',
+    triOrthocenter: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M12 4.8v13.8M4.4 18.6L12 14.4"/><path d="M12 12.2h2.2v2.2"/><circle cx="12" cy="14.4" r="1.7" fill="currentColor" stroke="none"/>',
+    triIncenter: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M4.4 18.6L12 14.1M19.6 18.6L12 14.1"/><circle cx="12" cy="14.1" r="1.7" fill="currentColor" stroke="none"/>',
+    triCircumcenter: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M12 3.8v6.2M12 16.2v2.6M3.4 18.6h4.8M15.8 18.6h4.8" stroke-dasharray="2 2.4"/><circle cx="12" cy="13.8" r="1.7" fill="currentColor" stroke="none"/>',
+    /* 更多工具封面：三角形类统一为“三角形+高”，离散点为虚线圆，动点为箭头 */
+    triCover: '<path d="M4.4 18.6L12 4.8l7.6 13.8z"/><path d="M12 4.8v13.8"/><path d="M12 16.4h2.2v2.2"/>',
+    v2dotDiscrete: '<circle cx="12" cy="12" r="7.6" stroke-dasharray="2.6 3"/>',
+    v2dotSpr: '<path d="M5.4 18.6L18.2 5.8"/><path d="M11.4 5.8h6.8v6.8"/>'
   });
 
   function msrFmt(v, digits)
@@ -13226,11 +13981,11 @@ html.aur .v2pickbar
       on: () => !!(PICK && PICK.gmark === k), run: () => gmarkTool(kind || id, n) });
     return [
       { title: t('gmark.group.len'), items: [
-        it('tick1', 'markTick', t('gmark.tick1'), t('gmark.tick1.hint'), 'tick1', 1, 'tick'),
-        it('tick2', 'markTick', t('gmark.tick2'), t('gmark.tick2.hint'), 'tick2', 2, 'tick'),
-        it('tick3', 'markTick', t('gmark.tick3'), t('gmark.tick3.hint'), 'tick3', 3, 'tick'),
-        it('par1', 'markPar', t('gmark.par1'), t('gmark.par1.hint'), 'par1', 1, 'par'),
-        it('par2', 'markPar', t('gmark.par2'), t('gmark.par2.hint'), 'par2', 2, 'par')
+        it('tick1', 'markTick1', t('gmark.tick1'), t('gmark.tick1.hint'), 'tick1', 1, 'tick'),
+        it('tick2', 'markTick2', t('gmark.tick2'), t('gmark.tick2.hint'), 'tick2', 2, 'tick'),
+        it('tick3', 'markTick3', t('gmark.tick3'), t('gmark.tick3.hint'), 'tick3', 3, 'tick'),
+        it('par1', 'markPar1', t('gmark.par1'), t('gmark.par1.hint'), 'par1', 1, 'par'),
+        it('par2', 'markPar2', t('gmark.par2'), t('gmark.par2.hint'), 'par2', 2, 'par')
       ] },
       { title: t('gmark.group.pos'), items: [
         it('right', 'markRight', t('gmark.right'), t('gmark.right.hint'), 'right'),
@@ -13541,7 +14296,7 @@ html.aur .v2pickbar
     let q = p;
     try
     {
-      const sn = snapMarkPoint(p, null, COARSE ? 20 : 14);
+      const sn = snapMarkPoint(p, null);
       if (sn) q = sn;
       else
       {
@@ -13578,6 +14333,12 @@ html.aur .v2pickbar
   const fmtBar = $('v2FmtBar');
   const fSize = $('v2FontSize');
   const fFam = $('v2FontFam');
+  if (fmtBar)
+  {
+    /* 点字号 / 字体下拉时不要把文字编辑当成失焦提交，否则格式栏会立刻消失 */
+    fmtBar.addEventListener('pointerdown', e => { e.stopPropagation(); window.__fmtBarPressAt = Date.now(); });
+    fmtBar.addEventListener('mousedown', e => { e.stopPropagation(); window.__fmtBarPressAt = Date.now(); });
+  }
 
   const _drawText = drawText;
   drawText = function (g, s)
@@ -14153,8 +14914,10 @@ html.aur .v2pickbar
   const _setTool = setTool;
   setTool = function (id)
   {
+    const keepSpr = (id === 'v2pt' && typeof SPR_ADD !== 'undefined') ? !!SPR_ADD : false;
     if (id !== 'select' && typeof PICK !== 'undefined' && PICK) cancelPick(true);
     if (id !== 'select' && id !== 'v2pt' && typeof SPR_ADD !== 'undefined') SPR_ADD = false;
+    else if (id === 'v2pt' && typeof SPR_ADD !== 'undefined') SPR_ADD = keepSpr;
     _setTool.apply(null, arguments);
     try
     {
@@ -14333,7 +15096,8 @@ html.aur .v2pickbar
       any: !!cfg.any, type: cfg.type || 'pt', pts: [], stage: 0, v: -1,
       run: cfg.run, thenVertex: !!cfg.thenVertex, auto: !!cfg.auto, measure: cfg.measure || null,
       gmark: cfg.gmark || null };
-    try { setTool('select'); } catch (_) { }
+    /* 不再切到选择工具：点选流程本身优先生效，当前工具保持不动 */
+    try { syncToolUI(); } catch (_) { }
     pickBar.classList.add('show');
     pickText();
     render();
@@ -14346,6 +15110,7 @@ html.aur .v2pickbar
     SPR_ADD = false;
     selectedLines = [];
     pickBar.classList.remove('show');
+    try { if (typeof syncToolUI === 'function') syncToolUI(); } catch (_) { }
     if (!silent) { render(); toast('已取消'); }
   }
   function confirmPick()
@@ -14655,8 +15420,8 @@ html.aur .v2pickbar
     else par = sprParentFromShape(s, -1);
     if (!par) { toast('请在直线 / 线段 / 多边形边 / 圆 / 椭圆上点击'); return; }
     let pos = c.pos ? [c.pos[0], c.pos[1]] : sprParamForPar(par, p).point;
-    /* 吸附：靠近已有点就贴上去（把 t / θ 改成那个点对应的参数）；收紧半径避免误吸 */
-    let snapped = null, bd = (COARSE ? 18 : 13) / view.k;
+    /* 吸附：靠近已有点就贴上去（把 t / θ 改成那个点对应的参数）；范围与交点吸附一致（18px / 触控 24px） */
+    let snapped = null, bd = (COARSE ? 24 : 18) / view.k;
     for (const o of shapes)
     {
       if (o.type !== 'mark' || o.__v2hidden) continue;
@@ -14688,6 +15453,187 @@ html.aur .v2pickbar
   installToggle();
   installDiscretePoint();
   installMenus();
+
+  /* ===== DOCK 重排 v2（工作区副本）：顶部仅撤销/重做；底部 Dock + 翻页/设置并排 ===== */
+  (function buildDockLayout(){
+    const tools=document.getElementById('tools'), acts=document.getElementById('acts');
+    const fabs=document.getElementById('fabs');
+    if(!tools || !acts) return;
+
+    /* 1) 顶部只留撤销 / 重做，其余动作与工具全部下移 */
+    const kids=[...acts.children];
+    const gear=kids[kids.length-1], save=kids[kids.length-2], redo=kids[kids.length-3], undo=kids[kids.length-4];
+    const mark=acts.querySelector('[data-tool="mark"]'), hand=acts.querySelector('[data-tool="hand"]');
+    const tgl=document.getElementById('v2Toggle');
+    if(undo) undo.dataset.dock='top';
+    if(redo) redo.dataset.dock='top';
+
+    /* 2) 设置栏（标点 / DSL / 保存 / 设置）独立成左下角胶囊，不并入 Dock */
+    let setupDock=document.getElementById('dockSetup');
+    if(!setupDock){
+      setupDock=document.createElement('div');
+      setupDock.id='dockSetup';
+      (tools.parentNode||document.body).appendChild(setupDock);
+    }
+    const setupGroup=[mark, tgl, save, gear];
+    setupGroup.forEach(el=>{
+      if(!el) return;
+      el.classList.remove('fab');
+      el.classList.add('tb');
+      setupDock.appendChild(el);
+    });
+    /* 小屏时设置栏折叠成一个按钮，贴在 Dock 左侧；点击展开/收起四个设置按钮 */
+    let setupToggle=document.getElementById('dockSetupToggle');
+    if(!setupToggle){
+      setupToggle=document.createElement('button');
+      setupToggle.id='dockSetupToggle'; setupToggle.type='button';
+      setupToggle.className='tb setup-toggle';
+      setupToggle.title='设置栏';
+      setupToggle.setAttribute('aria-label','展开或收起设置栏');
+      setupToggle.innerHTML=P('<circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>');
+      setupToggle.addEventListener('click',e=>{ e.stopPropagation(); setupDock.classList.toggle('open'); });
+      setupDock.insertBefore(setupToggle, setupDock.firstChild);
+    }
+    if(hand) tools.appendChild(hand);
+    /* 画布库首页按钮放到屏幕左上角（移出 Dock，避免被 #tools 的 transform 当成定位包含块） */
+    const homeBtn=document.getElementById('dockHomeBtn');
+    if(homeBtn && homeBtn.parentNode!==document.body) document.body.appendChild(homeBtn);
+
+    /* 3) “图形”按钮：封面即当前图形，点击直接切换，小三角才开下拉 */
+    const shapeBtn=document.createElement('button');
+    shapeBtn.className='tb'; shapeBtn.id='dockShapeBtn';
+    shapeBtn.innerHTML=P(ICON.rect);
+    const shapeGroups=()=>{
+      /* 合并成单组 10 项，按 5 列排成整齐两排（分组标题会打断网格，故不放） */
+      const items=[];
+      ['g-tri','g-round','g-quad'].forEach(id=>{
+        const g=GROUPBTN[id];
+        if(g) (g.items||[]).forEach(it=>items.push(it));
+      });
+      return [{title:'', items}];
+    };
+    shapeBtn.dataset.twostep='dockShape';
+    shapeBtn.addEventListener('click',e=>{
+      e.stopPropagation();
+      dockTwoStep('dockShape',
+        ()=>setTool(window.__dockShapeCur||'rect'),
+        ()=>{
+          window.__chalkMenuOpen(shapeBtn,shapeGroups(),'dockShape',null,{grid:true,badge:false});
+        },
+        ()=>{
+          const SH=['rt','iso','scalene','circle','ellipse','rect','square','para','rhombus','trap'];
+          return SH.indexOf(activeId)>=0;
+        });
+    });
+
+    /* 4) “更多”按钮：封面即当前更多工具，点击直接切换，小三角才开下拉 */
+    const moreBtn=document.createElement('button');
+    moreBtn.className='tb'; moreBtn.id='dockMoreBtn';
+    moreBtn.innerHTML=P(ICON.angle);
+    const moreGroups=()=>{
+      const out=[];
+      const wrap=(items,title)=>{
+        const arr=(items||[]).map(it=>{
+          const orig=it.run;
+          const isAction=/(^|\.)(clear|home)$/.test(it.id||'');
+          return Object.assign({},it,{
+            /* 更多菜单的黑色选中项跟随 Dock 封面工具，而不是残留的内部 tool 状态 */
+            on: () => (window.__dockMoreCur || 'angle.adjust') === it.id,
+            run:()=>{
+              if(!isAction){
+                window.__dockMoreCur=it.id;
+                window.__dockMoreIcon=it.icon||'curve';
+              }
+              if(typeof orig==='function') orig();
+              else if(it.id) setTool(it.id);
+              try{ syncToolUI(); }catch(_){}
+            }
+          });
+        });
+        if(arr.length) out.push({title:title, items:arr});
+      };
+      const groupsOf=(sel)=>{
+        const el=document.querySelector(sel);
+        if(!el) return [];
+        const gs=(typeof el.__buildGroups==='function') ? el.__buildGroups() : el.__v2groups;
+        return gs||[];
+      };
+      const triTitle=(typeof t==='function') ? t('menu.tri') : '三角形工具（3 点起）';
+      /* 角度菜单拆开：三角形分组延后到离散点之后，保证“离散点”在三角形工具上面 */
+      const angleGs=groupsOf('[data-v2="angle"]');
+      const anglePre=[], angleTri=[];
+      angleGs.forEach((g,gi)=>{
+        const isTri=(g.title===triTitle) || (gi===angleGs.length-1 && angleGs.length>=3);
+        (isTri?angleTri:anglePre).push(g);
+      });
+      const pushGs=(gs,title)=>gs.forEach(g=>wrap(g.items, g.title||title));
+      pushGs(anglePre,'角度');
+      pushGs(groupsOf('#v2ptBtn'),'点');
+      pushGs(angleTri,'三角形');
+      pushGs(groupsOf('#v2MeasureBtn'),'测量');
+      pushGs(groupsOf('#v2GmarkBtn'),'记号');
+      return out;
+    };
+    moreBtn.dataset.twostep='dockMore';
+    const applyMoreCover=()=>{
+      const id=window.__dockMoreCur||'angle.adjust';
+      const gs=moreGroups();
+      let hit=null;
+      for(let i=0;i<gs.length && !hit;i++) hit=gs[i].items.find(x=>x.id===id);
+      if(hit && typeof hit.run==='function') hit.run();
+      else if(window.__dockMoreCur){ /* 兜底：旧 id 失效时回到默认角度工具 */
+        window.__dockMoreCur='angle.adjust'; window.__dockMoreIcon='angle';
+        try{ setTool('angle'); }catch(_){}
+      } else setTool('angle');
+    };
+    moreBtn.addEventListener('click',e=>{
+      e.stopPropagation();
+      dockTwoStep('dockMore', applyMoreCover, ()=>{
+        window.__chalkMenuOpen(moreBtn,moreGroups(),'dockMore',null,{text:true,badge:true,modal:true});
+      }, ()=>{
+        let pick=null;
+        try{ if(typeof window.__chalkPickInfo==='function') pick=window.__chalkPickInfo(); }catch(_){}
+        if(!pick && typeof PICK!=='undefined') pick=PICK;
+        const coverAngle=((window.__dockMoreCur||'angle.adjust')==='angle.adjust');
+        return !!(pick || tool==='v2pt' || (tool==='angle' && coverAngle));
+      });
+    });
+
+    /* 5) 颜色圆点并入 Dock，并按目标顺序重排 Dock 内可见按钮 */
+    const ink=document.getElementById('inkDot');
+    const keep=[
+      tools.querySelector('[data-tool="select"]'),
+      hand,
+      GROUPBTN['g-brush'] && GROUPBTN['g-brush'].btn,
+      GROUPBTN['g-eraser'] && GROUPBTN['g-eraser'].btn,
+      GROUPBTN['g-line'] && GROUPBTN['g-line'].btn,
+      shapeBtn,
+      tools.querySelector('[data-tool="text"]'),
+      moreBtn,
+      ink
+    ];
+    keep.forEach(el=>el && tools.appendChild(el));
+    [...tools.children].filter(el=>keep.indexOf(el)<0).forEach(el=>tools.appendChild(el));
+    tools.querySelectorAll('.vsep').forEach(el=>{ el.style.display='none'; });
+
+    /* 6) 两段式点击已在各按钮 click 内接线（第一击切封面工具 / 第二击展开下拉），无需小三角 */
+
+    /* 高亮目标：挂全局供主脚本 syncToolUI / syncAuroraGhost 使用 */
+    window.__dockShapeBtn=shapeBtn;
+    window.__dockMoreBtn=moreBtn;
+    window.__dockReady=true;
+    try{ syncInkDot(); }catch(_){}
+    try{ syncToolUI(); }catch(_){}
+
+    /* 小屏 Dock 居中后，折叠设置栏按钮需要贴在 Dock 左侧：实时同步 Dock 半宽 */
+    const syncDockMetrics=()=>{
+      const w=tools.offsetWidth||0;
+      if(w) document.documentElement.style.setProperty('--dockhw', Math.round(w/2)+'px');
+    };
+    syncDockMetrics();
+    window.addEventListener('resize', syncDockMetrics);
+    if(window.ResizeObserver){ try{ new ResizeObserver(syncDockMetrics).observe(tools); }catch(_){} }
+  })();
   showPanel(false);          /* 打开画布库时不再自动弹出 */
 
   /* ---- 动态文案在语言切换时重新应用 ---- */
