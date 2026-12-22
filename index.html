@@ -3061,9 +3061,9 @@ function drawScene(g, list, extra, bounds){
     g.restore();
   }
 
-  /* 3) 标注层：测量标注与标点永远在最上面 */
-  for(const s of list) if(s && s.type==='measure') drawShape(g, s);
-  if(extra && extra.type==='measure') drawShape(g, extra);
+  /* 3) 标注层：测量标注、几何记号与标点永远在最上面 */
+  for(const s of list) if(s && (s.type==='measure'||s.type==='gmark')) drawShape(g, s);
+  if(extra && (extra.type==='measure'||extra.type==='gmark')) drawShape(g, extra);
   layoutMarks(list, bounds);
   for(const s of list) if(s && s.type==='mark') drawShape(g, s);
   if(extra && extra.type==='mark') drawShape(g, extra);
@@ -3294,11 +3294,11 @@ function pickShape(p){
     if(pointInMarkBox(p,s)) return s;
   }
   for(let i=shapes.length-1;i>=0;i--){
-    if(shapes[i].type==='mark'||shapes[i].type==='erase') continue;
+    if(shapes[i].type==='mark'||shapes[i].type==='erase'||shapes[i].type==='measure'||shapes[i].type==='gmark') continue;
     if(hitShape(shapes[i],p,false)) return shapes[i];
   }
   for(let i=shapes.length-1;i>=0;i--){
-    if(shapes[i].type==='mark'||shapes[i].type==='erase') continue;
+    if(shapes[i].type==='mark'||shapes[i].type==='erase'||shapes[i].type==='measure'||shapes[i].type==='gmark') continue;
     if(hitShape(shapes[i],p,true)) return shapes[i];
   }
   return null;
@@ -3309,12 +3309,13 @@ function pickAny(p){
     const s=shapes[i];
     if(s.type==='erase' || isInkShape(s)) continue;
     if(s.type==='measure'){ if(typeof window.__chalkMsrHit==='function' && window.__chalkMsrHit(s,p)) return s; continue; }
+    if(s.type==='gmark'){ if(typeof window.__chalkGMHit==='function' && window.__chalkGMHit(s,p)) return s; continue; }
     if(s.type==='mark'){ if(pointInMarkBox(p,s)) return s; continue; }
     if(hitShape(s,p,false)) return s;
   }
   for(let i=shapes.length-1;i>=0;i--){
     const s=shapes[i];
-    if(s.type==='mark'||s.type==='erase'||s.type==='measure'||isInkShape(s)) continue;
+    if(s.type==='mark'||s.type==='erase'||s.type==='measure'||s.type==='gmark'||isInkShape(s)) continue;
     if(hitShape(s,p,true)) return s;
   }
   return null;
@@ -5341,7 +5342,7 @@ function endPointer(e){
       const y0=Math.min(r.a[1],r.b[1]), y1=Math.max(r.a[1],r.b[1]);
       if(x1-x0>4&&y1-y0>4){
         shapes.forEach(s=>{
-          if(s.type==='erase'||s.type==='measure') return;   /* 测量标注不参与框选 */
+          if(s.type==='erase'||s.type==='measure'||s.type==='gmark') return;   /* 测量标注 / 几何记号不参与框选 */
           if(s.type==='mark'){
             /* 标点：锚点落入框内，或标签文字盒与选框相交，都算被框住 */
             const a=ap(s.m,s.geom.ax,s.geom.ay);
@@ -8765,6 +8766,43 @@ html.aur .v2pickbar
   i18n('measure.dup.angle', '这个角已经标过角度了', 'This angle is already labelled');
   i18n('measure.dup.area', '这个图形已经标过周长与面积了', 'This shape already has a perimeter & area label');
   i18n('measure.dup.dist', '这两个点之间已经标过距离了', 'These two points already have a distance label');
+  i18n('gmark.tool', '几何记号：等长刻线 / 平行 / 直角 / 中点', 'Geometry marks: ticks / parallel / right angle / midpoint');
+  i18n('gmark.tick1.title', '等长刻线 · 1 道', 'Equal ticks · 1');
+  i18n('gmark.tick2.title', '等长刻线 · 2 道', 'Equal ticks · 2');
+  i18n('gmark.tick3.title', '等长刻线 · 3 道', 'Equal ticks · 3');
+  i18n('gmark.par1.title', '平行箭头 · 1 个', 'Parallel arrows · 1');
+  i18n('gmark.par2.title', '平行箭头 · 2 个', 'Parallel arrows · 2');
+  i18n('gmark.group.len', '等长与平行', 'Equal & parallel');
+  i18n('gmark.group.pos', '直角与中点', 'Right angle & midpoint');
+  i18n('gmark.tick1', '等长刻线 · 1 道', 'Equal ticks · 1');
+  i18n('gmark.tick1.hint', '点一条或多条边标同样的刻线', 'Click one or more edges to mark equal ticks');
+  i18n('gmark.tick2', '等长刻线 · 2 道', 'Equal ticks · 2');
+  i18n('gmark.tick2.hint', '点一条或多条边标双刻线', 'Click one or more edges to mark double ticks');
+  i18n('gmark.tick3', '等长刻线 · 3 道', 'Equal ticks · 3');
+  i18n('gmark.tick3.hint', '点一条或多条边标三刻线', 'Click one or more edges to mark triple ticks');
+  i18n('gmark.par1', '平行箭头 · 1 个', 'Parallel arrows · 1');
+  i18n('gmark.par1.hint', '点平行边标同向箭头', 'Click parallel edges to mark matching arrows');
+  i18n('gmark.par2', '平行箭头 · 2 个', 'Parallel arrows · 2');
+  i18n('gmark.par2.hint', '点平行边标双箭头', 'Click parallel edges to mark double arrows');
+  i18n('gmark.right', '直角标记', 'Right angle');
+  i18n('gmark.right.hint', '点两条边，在交点画直角方块', 'Click two edges to mark their right angle');
+  i18n('gmark.mid', '中点标记', 'Midpoint');
+  i18n('gmark.mid.hint', '点一条边，标出它的中点', 'Click an edge to mark its midpoint');
+  i18n('gmark.clear', '清除全部记号', 'Clear all marks');
+  i18n('gmark.hint', '点选边后按 Enter 确认', 'Pick edges, press Enter to confirm');
+  i18n('gmark.tick.title', '等长刻线', 'Equal length ticks');
+  i18n('gmark.tick.hint', '点一条或多条边，按 Enter 确认', 'Pick one or more edges, press Enter to confirm');
+  i18n('gmark.par.title', '平行箭头', 'Parallel arrows');
+  i18n('gmark.par.hint', '点两条或多条平行边，按 Enter 确认', 'Pick two or more parallel edges, press Enter to confirm');
+  i18n('gmark.right.title', '直角标记', 'Right angle');
+  i18n('gmark.right.hint', '点两条相交的边', 'Click two intersecting edges');
+  i18n('gmark.mid.title', '中点标记', 'Midpoint');
+  i18n('gmark.mid.hint', '点一条线段或多边形的一条边', 'Click a segment or a polygon edge');
+  i18n('gmark.badedge', '请点选直线 / 线段 / 多边形边', 'Pick a line / segment / polygon edge');
+  i18n('gmark.dup', '这里已经有同类记号了', 'This spot already has the same mark');
+  i18n('gmark.done', '已添加几何记号', 'Geometry mark added');
+  i18n('gmark.cleared', '已清除几何记号', 'Geometry marks cleared');
+  i18n('gmark.none', '画布上还没有几何记号', 'No geometry marks to clear');
   i18n('set.unit', '测量单位', 'Measurement unit');
   i18n('set.unit.scale', '1 单位 =', '1 unit =');
   i18n('set.unit.px', '像素 px', 'px');
@@ -12222,6 +12260,8 @@ html.aur .v2pickbar
     if (tri) tri.remove();
     /* 测量工具：与角度按钮同款下拉，紧贴在角度按钮右侧 */
     installMeasureButton();
+    /* 几何记号工具：紧贴测量按钮右侧 */
+    installGMarkButton();
   }
 
   /* ---------------------------------------------------------
@@ -12234,7 +12274,11 @@ html.aur .v2pickbar
     measure: '<path d="M4.4 15.8L15.8 4.4l3.8 3.8L8.2 19.6z"/><path d="M7.4 12.8l1.8 1.8M10 10.2l1.8 1.8M12.6 7.6l1.8 1.8"/>',
     measureAng: '<path d="M3.6 16.8h16.8"/><path d="M5.4 16.8a6.6 6.6 0 0113.2 0"/><path d="M8.4 16.8v-2.4M12 16.8v-3.2M15.6 16.8v-2.4"/>',
     measureArea: '<path d="M4.4 17.6L8.2 5.6l10.6 3.2-3.4 10z"/><path d="M8.9 14.1l5.1 1.5M9.9 10.7l6.1 1.8"/>',
-    measureDist: '<path d="M3 17a2 2 0 104 0a2 2 0 10-4 0z"/><path d="M17 5a2 2 0 104 0a2 2 0 10-4 0z"/><path d="M6.4 16.8l11.2-9.4"/><path d="M9.2 15.6l1.5 1.6M12.2 13.4l1.5 1.6M15.2 11.2l1.5 1.6"/>'
+    measureDist: '<path d="M3 17a2 2 0 104 0a2 2 0 10-4 0z"/><path d="M17 5a2 2 0 104 0a2 2 0 10-4 0z"/><path d="M6.4 16.8l11.2-9.4"/><path d="M9.2 15.6l1.5 1.6M12.2 13.4l1.5 1.6M15.2 11.2l1.5 1.6"/>',
+    markTick: '<path d="M4.6 12h14.8"/><path d="M9.4 9.4v5.2M12.6 9.4v5.2"/>',
+    markPar: '<path d="M4.6 12h14.8"/><path d="M8.6 9.2l2.6 2.8-2.6 2.8M13.6 9.2l2.6 2.8-2.6 2.8"/>',
+    markRight: '<path d="M4 19.2h16"/><path d="M4 19.2V5.6"/><path d="M8.8 19.2v-4.4h4.4"/>',
+    markMid: '<path d="M4.4 12h15.2"/><path d="M10.3 9.2v5.6M13.7 9.2v5.6"/>'
   });
 
   function msrFmt(v, digits)
@@ -12978,6 +13022,241 @@ html.aur .v2pickbar
     else
       b.addEventListener('click', e => { e.stopPropagation(); openMenuGroups(b, b.__v2groups, 'measure', null); });
     ang.parentNode.insertBefore(b, ang.nextSibling);
+  }
+
+  /* ---------------------------------------------------------
+     22b. 几何记号：等长刻线 / 平行箭头 / 直角 / 中点
+     与测量标注共用“引用 + 绘制时实时重算”机制：gref 只记录被标注的边，
+     记号每次绘制按当前几何重算，动点拖动 / DAG 级联后自动跟随；父图形删除则隐藏。
+     --------------------------------------------------------- */
+  function gmRefKey(ref)
+  {
+    const sg = msrRefSeg(ref);
+    return sg ? (sg.s.id + '#' + sg.index) : '';
+  }
+  function gmEdgeKeys(gref)
+  {
+    const out = [];
+    for (const r of (gref && gref.refs) || [])
+    {
+      const k = gmRefKey(r);
+      if (k && out.indexOf(k) < 0) out.push(k);
+    }
+    return out;
+  }
+  function gmInfo(s)
+  {
+    if (!s || s.type !== 'gmark' || !s.gref) return null;
+    const ref = s.gref, k = 1 / (view.k || 1);
+    const strokes = [];
+    if (ref.kind === 'tick' || ref.kind === 'par' || ref.kind === 'mid')
+    {
+      const segs = [];
+      for (const r of (ref.refs || []))
+      {
+        const sg = msrRefSeg(r);
+        if (!sg) return null;
+        segs.push(sg);
+      }
+      if (!segs.length) return null;
+      const n = Math.max(1, Math.min(3, (ref.n | 0) || 1));
+      for (const sg of segs)
+      {
+        const dx = sg.b[0] - sg.a[0], dy = sg.b[1] - sg.a[1];
+        const L = Math.hypot(dx, dy);
+        if (!(L > 1e-9)) return null;
+        let ux = dx / L, uy = dy / L;
+        const nx = -uy, ny = ux;
+        const mid = [(sg.a[0] + sg.b[0]) / 2, (sg.a[1] + sg.b[1]) / 2];
+        if (ref.kind === 'tick')
+        {
+          const gap = 5.2 * k, half = 5.2 * k;
+          for (let i = 0; i < n; i++)
+          {
+            const d = (i - (n - 1) / 2) * gap;
+            const c = [mid[0] + ux * d, mid[1] + uy * d];
+            strokes.push([[c[0] - nx * half, c[1] - ny * half], [c[0] + nx * half, c[1] + ny * half]]);
+          }
+        }
+        else if (ref.kind === 'par')
+        {
+          /* 平行记号：箭头方向统一到“向右 / 向下”，让彼此平行的边显示同向箭头 */
+          if (ux < -1e-9 || (Math.abs(ux) <= 1e-9 && uy < 0)) { ux = -ux; uy = -uy; }
+          const gap = 8.5 * k, tip = 3.4 * k, wing = 3.2 * k;
+          for (let i = 0; i < n; i++)
+          {
+            const d = (i - (n - 1) / 2) * gap;
+            const c = [mid[0] + ux * d, mid[1] + uy * d];
+            const p = [c[0] + ux * tip, c[1] + uy * tip];
+            strokes.push([[c[0] - ux * tip + nx * wing, c[1] - uy * tip + ny * wing], p]);
+            strokes.push([[c[0] - ux * tip - nx * wing, c[1] - uy * tip - ny * wing], p]);
+          }
+        }
+        else if (ref.kind === 'mid')
+        {
+          /* 中点：中点处一个小菱形（屏幕固定大小） */
+          const r = 4.2 * k;
+          const vs = [[mid[0] + r, mid[1]], [mid[0], mid[1] + r], [mid[0] - r, mid[1]], [mid[0], mid[1] - r]];
+          for (let i = 0; i < 4; i++) strokes.push([vs[i], vs[(i + 1) % 4]]);
+        }
+      }
+      return { kind: ref.kind, n: n, strokes: strokes, lines: [] };
+    }
+    if (ref.kind === 'right')
+    {
+      const a = msrRefSeg(ref.refs && ref.refs[0]), b = msrRefSeg(ref.refs && ref.refs[1]);
+      if (!a || !b) return null;
+      const inf = angleInfo([a.a, a.b], [b.a, b.b]);
+      if (!inf || !inf.P || !inf.u1 || !inf.u2) return null;
+      const l1 = Math.hypot(inf.u1[0], inf.u1[1]), l2 = Math.hypot(inf.u2[0], inf.u2[1]);
+      if (!(l1 > 1e-9) || !(l2 > 1e-9)) return null;
+      const u1 = [inf.u1[0] / l1, inf.u1[1] / l1], u2 = [inf.u2[0] / l2, inf.u2[1] / l2];
+      const r = 10.5 * k, P = inf.P;
+      const q1 = [P[0] + u1[0] * r, P[1] + u1[1] * r];
+      const q2 = [P[0] + (u1[0] + u2[0]) * r, P[1] + (u1[1] + u2[1]) * r];
+      const q3 = [P[0] + u2[0] * r, P[1] + u2[1] * r];
+      strokes.push([q1, q2]); strokes.push([q2, q3]);
+      return { kind: 'right', strokes: strokes, lines: [] };
+    }
+    return null;
+  }
+  function gmDraw(g, s)
+  {
+    const info = gmInfo(s);
+    if (!info) return;
+    const k = 1 / (view.k || 1), th = themeNow();
+    const ink = th.dark ? 'rgba(242,242,244,.94)' : 'rgba(20,20,22,.92)';
+    g.save();
+    g.setLineDash([]); g.lineJoin = 'round'; g.lineCap = 'round';
+    g.strokeStyle = ink; g.lineWidth = 1.7 * k;
+    g.beginPath();
+    for (const ln of info.strokes)
+    {
+      g.moveTo(ln[0][0], ln[0][1]);
+      g.lineTo(ln[1][0], ln[1][1]);
+    }
+    g.stroke();
+    g.restore();
+  }
+  /* 对象橡皮命中几何记号：落在任一记号线段附近即可 */
+  function gmHitTest(s, p)
+  {
+    try
+    {
+      if (!s || s.type !== 'gmark' || !p) return false;
+      const info = gmInfo(s);
+      if (!info) return false;
+      const k = 1 / (view.k || 1), tol = 4.5 * k;
+      for (const ln of info.strokes) if (distSeg(p, ln[0], ln[1]) <= tol) return true;
+      return false;
+    }
+    catch (_) { return false; }
+  }
+  window.__chalkGMHit = gmHitTest;
+  function gmFindDup(gref)
+  {
+    if (!gref) return null;
+    const keys = gmEdgeKeys(gref);
+    if (!keys.length) return null;
+    for (const s of shapes)
+    {
+      if (!s || s.type !== 'gmark' || !s.gref || s.gref.kind !== gref.kind) continue;
+      const ex = gmEdgeKeys(s.gref);
+      if (!ex.length) continue;
+      if (gref.kind === 'right')
+      {
+        /* 直角记号按两条边的无序对判重 */
+        if (keys.length === 2 && ex.length === 2 &&
+          ((keys[0] === ex[0] && keys[1] === ex[1]) || (keys[0] === ex[1] && keys[1] === ex[0]))) return s;
+      }
+      else if (keys.some(k2 => ex.indexOf(k2) >= 0)) return s;
+    }
+    return null;
+  }
+  function gmDo(kind, n, list)
+  {
+    const refs = [];
+    for (const o of (list || []))
+    {
+      const r = msrRefFromPick(o);
+      if (!r) { toast(t('gmark.badedge')); return; }
+      refs.push(r);
+    }
+    const need = (kind === 'right') ? 2 : 1;
+    if (refs.length < need) { toast(t('gmark.badedge')); return; }
+    if (kind === 'right') refs.length = 2;
+    const gref = (kind === 'right') ? { kind: kind, refs: refs } : { kind: kind, refs: refs, n: n };
+    const info = gmInfo({ type: 'gmark', gref: gref });
+    if (!info || !info.strokes.length) { toast(t('gmark.badedge')); return; }
+    if (gmFindDup(gref)) { toast(t('gmark.dup')); return; }
+    const s = newShape('gmark', {}, { gref: gref, showAux: false });
+    addBatch([s], t('gmark.done'));
+  }
+  function gmarkTool(kind, n)
+  {
+    if (kind === 'clear') { clearGMarks(); return; }
+    /* 同时接受菜单 id（tick1 / par2）：自动拆成 kind + 道数 */
+    const mn = /^(tick|par)([1-3])$/.exec(kind);
+    if (mn) { n = +mn[2]; kind = mn[1]; }
+    const title = t('gmark.' + kind + '.title') || t('gmark.tool');
+    const hint = t('gmark.' + kind + '.hint') || t('gmark.hint');
+    if (kind === 'right')
+      startPick({ title: title, hint: hint, need: 2, min: 2, type: 'curve', auto: true,
+        gmark: kind, run: list => gmDo(kind, n, list) });
+    else if (kind === 'mid')
+      startPick({ title: title, hint: hint, need: 1, min: 1, type: 'curve', auto: true,
+        gmark: kind, run: list => gmDo(kind, n, list) });
+    else
+      startPick({ title: title, hint: hint, need: 2, min: 1, any: true, type: 'curve',
+        gmark: kind + (n || 1), run: list => gmDo(kind, n, list) });
+  }
+  function clearGMarks()
+  {
+    const n = shapes.filter(s => s && s.type === 'gmark').length;
+    if (!n) { toast(t('gmark.none')); return; }
+    if (PICK) cancelPick(true);
+    shapes = shapes.filter(s => !s || s.type !== 'gmark');
+    pushHistory(); render();
+    try { refreshProps(); } catch (_) { }
+    toast(t('gmark.cleared') + ' (' + n + ')');
+  }
+  function gmBuildGroups()
+  {
+    const it = (id, icon, name, hint, k, n, kind) => ({ id: id, icon: icon, name: name, hint: hint,
+      on: () => !!(PICK && PICK.gmark === k), run: () => gmarkTool(kind || id, n) });
+    return [
+      { title: t('gmark.group.len'), items: [
+        it('tick1', 'markTick', t('gmark.tick1'), t('gmark.tick1.hint'), 'tick1', 1, 'tick'),
+        it('tick2', 'markTick', t('gmark.tick2'), t('gmark.tick2.hint'), 'tick2', 2, 'tick'),
+        it('tick3', 'markTick', t('gmark.tick3'), t('gmark.tick3.hint'), 'tick3', 3, 'tick'),
+        it('par1', 'markPar', t('gmark.par1'), t('gmark.par1.hint'), 'par1', 1, 'par'),
+        it('par2', 'markPar', t('gmark.par2'), t('gmark.par2.hint'), 'par2', 2, 'par')
+      ] },
+      { title: t('gmark.group.pos'), items: [
+        it('right', 'markRight', t('gmark.right'), t('gmark.right.hint'), 'right'),
+        it('mid', 'markMid', t('gmark.mid'), t('gmark.mid.hint'), 'mid'),
+        { id: 'clear', icon: 'trash', name: t('gmark.clear'), hint: '', on: () => false, run: () => clearGMarks() }
+      ] }
+    ];
+  }
+  function installGMarkButton()
+  {
+    if (document.getElementById('v2GmarkBtn')) return;
+    const ms = document.getElementById('v2MeasureBtn');
+    if (!ms || !ms.parentNode) return;
+    const b = document.createElement('button');
+    b.id = 'v2GmarkBtn';
+    b.className = 'tb';
+    b.dataset.v2 = 'gmark';
+    b.title = t('gmark.tool');
+    b.innerHTML = P(ICON.markTick) + '<i class="caret"></i>';
+    b.__buildGroups = gmBuildGroups;
+    b.__v2groups = b.__buildGroups();
+    if (typeof window.__chalkWireDropdown === 'function')
+      window.__chalkWireDropdown(b, b.__v2groups, 'gmark');
+    else
+      b.addEventListener('click', e => { e.stopPropagation(); openMenuGroups(b, b.__v2groups, 'gmark', null); });
+    ms.parentNode.insertBefore(b, ms.nextSibling);
   }
 
   /* ---------------------------------------------------------
@@ -13912,6 +14191,7 @@ html.aur .v2pickbar
   drawShape = function (g, s)
   {
     if (s && s.type === 'measure') { try { msrDraw(g, s); } catch (_) { } return; }
+    if (s && s.type === 'gmark') { try { gmDraw(g, s); } catch (_) { } return; }
     return _v2DrawMeasureBase.apply(null, arguments);
   };
 
@@ -14051,7 +14331,8 @@ html.aur .v2pickbar
     PICK = { title: cfg.title || '点选', hint: cfg.hint || '在画布上点选',
       need: cfg.need || (cfg.any ? (cfg.min || 3) : 3), min: cfg.min || cfg.need || 3,
       any: !!cfg.any, type: cfg.type || 'pt', pts: [], stage: 0, v: -1,
-      run: cfg.run, thenVertex: !!cfg.thenVertex, auto: !!cfg.auto, measure: cfg.measure || null };
+      run: cfg.run, thenVertex: !!cfg.thenVertex, auto: !!cfg.auto, measure: cfg.measure || null,
+      gmark: cfg.gmark || null };
     try { setTool('select'); } catch (_) { }
     pickBar.classList.add('show');
     pickText();
@@ -14478,8 +14759,10 @@ html.aur .v2pickbar
     if (ptB) ptB.title = t('menu.discrete') + ' · ' + t('menu.spr');
     const msB = document.getElementById('v2MeasureBtn');
     if (msB) msB.title = t('measure.tool');
+    const gmB = document.getElementById('v2GmarkBtn');
+    if (gmB) gmB.title = t('gmark.tool');
     /* 角度 / 离散点分组菜单：按当前语言重建内容（保留原数组引用以便点击回调读取最新文案） */
-    document.querySelectorAll('[data-v2="angle"],[data-v2="pt"],[data-v2="measure"]').forEach(el =>
+    document.querySelectorAll('[data-v2="angle"],[data-v2="pt"],[data-v2="measure"],[data-v2="gmark"]').forEach(el =>
     {
       if (typeof el.__buildGroups !== 'function') return;
       const fresh = el.__buildGroups();
@@ -14657,7 +14940,7 @@ html.aur .v2pickbar
     },
     startPick: startPick,
     cancelPick: cancelPick,
-    pickState: () => (PICK ? { title: PICK.title, stage: PICK.stage, n: PICK.pts.length, need: PICK.need } : null),
+    pickState: () => (PICK ? { title: PICK.title, stage: PICK.stage, n: PICK.pts.length, need: PICK.need, measure: PICK.measure || null, gmark: PICK.gmark || null } : null),
     pickClickPoint: (name) =>
     {
       const s = IDX.get(name) || ALIAS.get(name);
@@ -14680,6 +14963,10 @@ html.aur .v2pickbar
     triCircleTool: triCircleTool,
     bisectorTwo: bisectorTwo,
     measureTool: measureTool,
+    gmarkTool: gmarkTool,
+    gmarkInfo: s => { try { return gmInfo(s); } catch (_) { return null; } },
+    gmarkAt: id => { try { const s = msrFind(id); return s ? gmInfo(s) : null; } catch (_) { return null; } },
+    clearGMarks: clearGMarks,
     measureInfo: s => { try { return msrInfo(s); } catch (_) { return null; } },
     measureAt: id => { try { const s = msrFind(id); return s ? msrInfo(s) : null; } catch (_) { return null; } },
     measureValue: (kind, target, edge) =>
