@@ -1321,6 +1321,33 @@ html.aur #inkPop .ipsw.on i{
           </section>
 
           <section class="setCard">
+            <h4 data-i18n="set.dupRed">重名标点标红</h4>
+            <div class="row" id="setDupRed">
+              <button class="chip" data-on="1" data-i18n="set.snap.on">开启</button>
+              <button class="chip" data-on="0" data-i18n="set.snap.off">关闭</button>
+            </div>
+            <p class="setHint" data-i18n="set.dupRed.hint">同名标点自动标红提醒；关闭后保持原色。</p>
+          </section>
+
+          <section class="setCard">
+            <h4 data-i18n="set.hideInvalid">绑定失效图形隐藏</h4>
+            <div class="row" id="setHideInvalid">
+              <button class="chip" data-on="1" data-i18n="set.snap.on">开启</button>
+              <button class="chip" data-on="0" data-i18n="set.snap.off">关闭</button>
+            </div>
+            <p class="setHint" data-i18n="set.hideInvalid.hint">父图形被删除或引用失效时自动隐藏；关闭后保留显示。</p>
+          </section>
+
+          <section class="setCard">
+            <h4 data-i18n="set.yellowInvalid">绑定失效的点标黄</h4>
+            <div class="row" id="setYellowInvalid">
+              <button class="chip" data-on="1" data-i18n="set.snap.on">开启</button>
+              <button class="chip" data-on="0" data-i18n="set.snap.off">关闭</button>
+            </div>
+            <p class="setHint" data-i18n="set.yellowInvalid.hint">失去引用的交点、动点自动标黄；关闭后保持原色。</p>
+          </section>
+
+          <section class="setCard">
             <h4 data-page-node-id="AiA7TAjuy4kzC9RSsWRqvU" data-i18n="set.ink">图形默认颜色</h4>
             <div data-page-node-id="cIg7aR2qDwh8M2bIot0PfT" class="row">
               <span data-page-node-id="8PJ8BscmHqgbBjtxmfjZjd" id="inkSw"></span>
@@ -1543,6 +1570,10 @@ function loadPrefs(){
   pre.unitName=(unm||'u').slice(0,6);
   /* 交点吸附：默认开启 */
   pre.snapIntersect = pre.snapIntersect !== false;
+  /* 显示辅助：默认开启 */
+  pre.redDupNames = pre.redDupNames !== false;
+  pre.hideInvalidShapes = pre.hideInvalidShapes !== false;
+  pre.yellowInvalidPoints = pre.yellowInvalidPoints !== false;
 }
 function savePrefs(){ try{ localStorage.setItem('sketch.prefs',JSON.stringify(pre)); }catch(_){} }
 
@@ -2193,14 +2224,28 @@ function syncAuroraGhost(snap){
   aurLq.raf = requestAnimationFrame(step);
 }
 function syncToolUI(){
+  /* 更多工具也是工具：处于任意更多工具（含点选流程）时，Dock 高亮只落在“更多”封面上 */
+  let moreMode=false;
+  try{
+    if(window.__dockMoreBtn){
+      let p=null, s=false;
+      try{ if(typeof window.__chalkPickInfo==='function') p=window.__chalkPickInfo(); }catch(_){}
+      try{ if(typeof window.__chalkSprAdd==='function') s=!!window.__chalkSprAdd(); }catch(_){}
+      if(!p && typeof PICK!=='undefined') p=PICK;
+      if(!s && typeof SPR_ADD!=='undefined') s=!!SPR_ADD;
+      const cur=window.__dockMoreCur||'angle.adjust';
+      moreMode = !!window.__dockMoreActive || !!p || s ||
+        (typeof tool!=='undefined' && (tool==='v2pt' || (tool==='angle' && cur==='angle.adjust')));
+    }
+  }catch(_){}
   Object.entries(btnMap).forEach(([k,b])=>{
-    const on=(k===tool);
+    const on=!moreMode && (k===tool);
     b.classList.toggle('on',on);
     /* Dock 副本：隐藏按钮不亮，避免极光滑块落到不可见元素上 */
     if(b.classList.contains('on') && b.getBoundingClientRect().width===0) b.classList.remove('on');
   });
   Object.entries(GROUPBTN).forEach(([gid,g])=>{
-    const it=g.items.find(x=>x.id===activeId);
+    const it=moreMode ? null : g.items.find(x=>x.id===activeId);
     if(it){
       if(g.cur!==it.id){ g.cur=it.id; g.btn.innerHTML=P(ICON[it.icon]); }
       g.btn.classList.add('on');
@@ -2214,7 +2259,7 @@ function syncToolUI(){
     const sb=window.__dockShapeBtn, mb=window.__dockMoreBtn;
     const SHAPE_IDS=['rt','iso','scalene','circle','ellipse','rect','square','para','rhombus','trap'];
     if(sb){
-      const isShape=SHAPE_IDS.indexOf(activeId)>=0;
+      const isShape=!moreMode && SHAPE_IDS.indexOf(activeId)>=0;
       if(isShape) window.__dockShapeCur=activeId;
       const curId=window.__dockShapeCur||'rect';
       const it=findItem(curId);
@@ -2259,8 +2304,7 @@ function syncToolUI(){
         mb.innerHTML=P(ICON[moreIcon]||ICON.angle);
       }
       mb.title='更多：'+moreName+'（点图标使用当前封面工具，再点一次展开选其它工具）';
-      const angleCover=(moreId==='angle.adjust');
-      const moreOn=(tool==='v2pt'||(tool==='angle'&&angleCover)||!!pick||sprAdd);
+      const moreOn=moreMode;
       mb.classList.toggle('on', !!moreOn);
     }
   }catch(_){}
@@ -2309,6 +2353,8 @@ eraseBarEl.addEventListener('click',e=>{
 });
 
 function setTool(id){
+  /* 切换到普通工具即离开“更多”工具上下文（更多菜单自身会在调用后重新置位） */
+  try{ window.__dockMoreActive=false; window.__chalkMoreRepeatable=false; }catch(_){}
   /* 切换/选定工具时，所有已打开的下拉菜单立即关闭 */
   try{ if(typeof closeMenu==='function' && (menuFor || dropEl.classList.contains('show'))) closeMenu(); }catch(_){}
   /* 文字编辑中切换工具：先提交，避免格式栏残留 */
@@ -7086,6 +7132,10 @@ function syncSettings(){
     b.classList.toggle('on', !!pg && (!!pg.bounded)===(b.dataset.bt==='1')));
   document.querySelectorAll('#setSnap .chip').forEach(b=>
     b.classList.toggle('on', (b.dataset.snap==='1') === (pre.snapIntersect !== false)));
+  [['#setDupRed','redDupNames'],['#setHideInvalid','hideInvalidShapes'],['#setYellowInvalid','yellowInvalidPoints']].forEach(([sel,key])=>{
+    document.querySelectorAll(sel+' .chip').forEach(b=>
+      b.classList.toggle('on', (b.dataset.on==='1') === (pre[key] !== false)));
+  });
   const ink=document.getElementById('inkSw');
   ink.style.background=(THEMES[pre.bg]||THEMES.white).ink;
   syncInputSettingsUI();
@@ -7375,6 +7425,23 @@ document.querySelectorAll('#setSnap .chip').forEach(b=>{
     savePrefs();
     syncSettings();
     toast(uiL('交点吸附：' + (on ? '开启' : '关闭'), 'Intersection snap: ' + (on ? 'on' : 'off')));
+  });
+});
+[['#setDupRed','redDupNames','重名标点标红','Duplicate point names red'],
+ ['#setHideInvalid','hideInvalidShapes','绑定失效图形隐藏','Hide invalid bound shapes'],
+ ['#setYellowInvalid','yellowInvalidPoints','绑定失效的点标黄','Yellow invalid bound points']].forEach(([sel,key,zh,en])=>{
+  document.querySelectorAll(sel+' .chip').forEach(b=>{
+    b.addEventListener('click',()=>{
+      const on = b.dataset.on === '1';
+      if((pre[key] !== false) === on) return;
+      pre[key] = on;
+      savePrefs();
+      syncSettings();
+      try{ if(typeof window.__v2DisplayPrefsChanged === 'function') window.__v2DisplayPrefsChanged(); }catch(_){}
+      try{ refreshProps(); }catch(_){}
+      render();
+      toast(uiL(zh + '：' + (on ? '开启' : '关闭'), en + ': ' + (on ? 'on' : 'off')));
+    });
   });
 });
 function applyBtnSize(){
@@ -9012,6 +9079,11 @@ html.aur #props .pb.on{
   const ACCENT = '#2f6bff';
   const DANGER = '#e5484d';
   const ORPHAN = '#f5a623';
+  /* 设置项：绑定失效图形的隐藏 / 标黄，以及重名标点标红（默认都开启） */
+  const prefOff = k => { try { return typeof pre !== 'undefined' && pre && pre[k] === false; } catch (_) { return false; } };
+  const invalidShapesHiddenOff = () => prefOff('hideInvalidShapes');
+  const orphanYellowOff = () => prefOff('yellowInvalidPoints');
+  const dupRedOff = () => prefOff('redDupNames');
 
   const V2FONT =
   {
@@ -9607,6 +9679,7 @@ html.aur #props .pb.on{
   i18n('gmark.mid.title', '中点标记', 'Midpoint');
   i18n('gmark.mid.hint', '点一条线段或多边形的一条边', 'Click a segment or a polygon edge');
   i18n('gmark.badedge', '请点选直线 / 线段 / 多边形边', 'Pick a line / segment / polygon edge');
+  i18n('gmark.right.nointersect', '两条边没有相交，无法标记直角', 'The two edges do not meet');
   i18n('gmark.dup', '这里已经有同类记号了', 'This spot already has the same mark');
   i18n('gmark.done', '已添加几何记号', 'Geometry mark added');
   i18n('gmark.cleared', '已清除几何记号', 'Geometry marks cleared');
@@ -9652,6 +9725,12 @@ html.aur #props .pb.on{
   i18n('set.snap.on', '开启', 'On');
   i18n('set.snap.off', '关闭', 'Off');
   i18n('set.snap.hint', '绘制直线端点与离散点时，自动吸附到交点、切点与圆心。', 'Snap line endpoints and free points to intersections, tangency points and centers.');
+  i18n('set.dupRed', '重名标点标红', 'Red duplicate point names');
+  i18n('set.dupRed.hint', '同名标点自动标红提醒；关闭后保持原色。', 'Mark duplicate point names in red; turn off to keep their normal color.');
+  i18n('set.hideInvalid', '绑定失效图形隐藏', 'Hide invalid bound shapes');
+  i18n('set.hideInvalid.hint', '父图形被删除或引用失效时自动隐藏；关闭后保留显示。', 'Hide shapes whose bound parent is deleted or invalid; turn off to keep them visible.');
+  i18n('set.yellowInvalid', '绑定失效的点标黄', 'Yellow invalid bound points');
+  i18n('set.yellowInvalid.hint', '失去引用的交点、动点自动标黄；关闭后保持原色。', 'Highlight orphaned intersections and moving points in yellow; turn off to keep their normal color.');
   i18n('set.ink', '图形默认颜色', 'Default stroke color');
   i18n('set.ink.auto', '随背景自动调整', 'Auto-adjust with background');
   i18n('set.hint.local', '目前只存在本机存储', 'Currently saved locally only');
@@ -10714,6 +10793,12 @@ html.aur #props .pb.on{
   {
     /* 标点永远不隐藏：父图形失效时统一走“标黄警示” */
     if (on && s && s.type === 'mark') return setOrphan(s, true);
+    /* 设置关闭“绑定失效图形隐藏”时，失效图形保持显示 */
+    if (on && invalidShapesHiddenOff())
+    {
+      if (s && s.__v2hidden) { delete s.__v2hidden; return true; }
+      return false;
+    }
     const was = !!s.__v2hidden;
     if (on) s.__v2hidden = true; else if (s.__v2hidden) delete s.__v2hidden;
     return was !== !!on;
@@ -10721,6 +10806,7 @@ html.aur #props .pb.on{
   /* 交点 / 动点 / 依附标点失去父图形 → 标黄（孤儿态），而不是隐藏 */
   function setOrphan(s, on)
   {
+    if (orphanYellowOff()) on = false;
     const was = !!s.__v2orphan;
     if (on)
     {
@@ -11919,7 +12005,7 @@ html.aur #props .pb.on{
       H ? H[1] : (P[0][1] + P[1][1] + P[2][1]) / 3,
       st.outs && st.outs[0] ? st.outs[0] : '');
     p.ctor = { k: 'tri3', kind: 'orthocenter', names: triNames(st.args[0]), pa: triDepIds(st.args[0]) };
-    if (!H) p.__v2hidden = true;      /* 三点共线：先隐藏，级联里自动恢复 */
+    if (!H) hideNode(p, true);      /* 三点共线：先隐藏，级联里自动恢复 */
     return { shapes: [p], out: [p] };
   };
   REG.incenter = st =>
@@ -11938,7 +12024,7 @@ html.aur #props .pb.on{
       O ? O[1] : (P[0][1] + P[1][1] + P[2][1]) / 3,
       st.outs && st.outs[0] ? st.outs[0] : '');
     p.ctor = { k: 'tri3', kind: 'circumcenter', names: triNames(st.args[0]), pa: triDepIds(st.args[0]) };
-    if (!O) p.__v2hidden = true;      /* 三点共线：先隐藏，级联里自动恢复 */
+    if (!O) hideNode(p, true);      /* 三点共线：先隐藏，级联里自动恢复 */
     return { shapes: [p], out: [p] };
   };
   REG.incircle = st =>
@@ -11948,7 +12034,7 @@ html.aur #props .pb.on{
     const r = distToLine(I, P[0], P[1]);
     const s = mkCircle(I, r);
     s.ctor = { k: 'tri3', kind: 'incircle', names: triNames(st.args[0]), pa: triDepIds(st.args[0]) };
-    if (!(r > 1e-6)) s.__v2hidden = true;   /* 退化：先隐藏，级联里自动恢复 */
+    if (!(r > 1e-6)) hideNode(s, true);   /* 退化：先隐藏，级联里自动恢复 */
     return { shapes: [s], out: [s] };
   };
   REG.circumcircle = st =>
@@ -11958,7 +12044,7 @@ html.aur #props .pb.on{
     const s = mkCircle(O || [(P[0][0] + P[1][0] + P[2][0]) / 3, (P[0][1] + P[1][1] + P[2][1]) / 3],
       O ? Math.hypot(P[0][0] - O[0], P[0][1] - O[1]) : 1);
     s.ctor = { k: 'tri3', kind: 'circumcircle', names: triNames(st.args[0]), pa: triDepIds(st.args[0]) };
-    if (!O) s.__v2hidden = true;   /* 三点共线：先隐藏，级联里自动恢复 */
+    if (!O) hideNode(s, true);   /* 三点共线：先隐藏，级联里自动恢复 */
     return { shapes: [s], out: [s] };
   };
 
@@ -13884,6 +13970,47 @@ html.aur #props .pb.on{
     }
     return out;
   }
+  /* 直角标记的顶点判定：只认真实的夹角位置——
+     1) 两条边共享端点：顶点就是该端点；
+     2) 两条边实际相交（交点同时落在线段内）：顶点就是交点；
+     3) 只有延长线相交 / 两端都不相接：返回 null，避免直角符号飘在空中。 */
+  function gmRightInfo(sa, sb)
+  {
+    if (!sa || !sb) return null;
+    const A = [sa.a, sa.b], B = [sb.a, sb.b];
+    const nearTol = Math.max(1e-3, 2 / ((typeof view !== 'undefined' && view && view.k) || 1));
+    const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= nearTol;
+    const pairs = [[0, 0], [0, 1], [1, 0], [1, 1]];
+    for (const pr of pairs)
+    {
+      const ia = pr[0], ib = pr[1];
+      if (!near(A[ia], B[ib])) continue;
+      const P = A[ia];
+      const u1 = [A[1 - ia][0] - P[0], A[1 - ia][1] - P[1]];
+      const u2 = [B[1 - ib][0] - P[0], B[1 - ib][1] - P[1]];
+      if (!(Math.hypot(u1[0], u1[1]) > 1e-9) || !(Math.hypot(u2[0], u2[1]) > 1e-9)) return null;
+      return { P: P, u1: u1, u2: u2 };
+    }
+    const rx = A[1][0] - A[0][0], ry = A[1][1] - A[0][1];
+    const sx = B[1][0] - B[0][0], sy = B[1][1] - B[0][1];
+    const den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) return null;
+    const qx = B[0][0] - A[0][0], qy = B[0][1] - A[0][1];
+    const t = (qx * sy - qy * sx) / den;
+    const u = (qx * ry - qy * rx) / den;
+    const eps = 1e-6;
+    if (t < -eps || t > 1 + eps || u < -eps || u > 1 + eps) return null;
+    const P = [A[0][0] + rx * t, A[0][1] + ry * t];
+    const ca = [A[0], A[1]].map(q => [q[0] - P[0], q[1] - P[1]]).filter(v => Math.hypot(v[0], v[1]) > 1e-9);
+    const cb = [B[0], B[1]].map(q => [q[0] - P[0], q[1] - P[1]]).filter(v => Math.hypot(v[0], v[1]) > 1e-9);
+    let best = null;
+    for (const va of ca) for (const vb of cb)
+    {
+      const d = vecAngleDeg(va, vb);
+      if (!best || d < best.deg) best = { deg: d, u1: va, u2: vb };
+    }
+    return best ? { P: P, u1: best.u1, u2: best.u2 } : null;
+  }
   function gmInfo(s)
   {
     if (!s || s.type !== 'gmark' || !s.gref) return null;
@@ -13945,13 +14072,12 @@ html.aur #props .pb.on{
     if (ref.kind === 'right')
     {
       const a = msrRefSeg(ref.refs && ref.refs[0]), b = msrRefSeg(ref.refs && ref.refs[1]);
-      if (!a || !b) return null;
-      const inf = angleInfo([a.a, a.b], [b.a, b.b]);
-      if (!inf || !inf.P || !inf.u1 || !inf.u2) return null;
-      const l1 = Math.hypot(inf.u1[0], inf.u1[1]), l2 = Math.hypot(inf.u2[0], inf.u2[1]);
+      const ri = gmRightInfo(a, b);
+      if (!ri) return null;
+      const l1 = Math.hypot(ri.u1[0], ri.u1[1]), l2 = Math.hypot(ri.u2[0], ri.u2[1]);
       if (!(l1 > 1e-9) || !(l2 > 1e-9)) return null;
-      const u1 = [inf.u1[0] / l1, inf.u1[1] / l1], u2 = [inf.u2[0] / l2, inf.u2[1] / l2];
-      const r = 10.5 * k, P = inf.P;
+      const u1 = [ri.u1[0] / l1, ri.u1[1] / l1], u2 = [ri.u2[0] / l2, ri.u2[1] / l2];
+      const r = 10.5 * k, P = ri.P;
       const q1 = [P[0] + u1[0] * r, P[1] + u1[1] * r];
       const q2 = [P[0] + (u1[0] + u2[0]) * r, P[1] + (u1[1] + u2[1]) * r];
       const q3 = [P[0] + u2[0] * r, P[1] + u2[1] * r];
@@ -14027,7 +14153,12 @@ html.aur #props .pb.on{
     if (kind === 'right') refs.length = 2;
     const gref = (kind === 'right') ? { kind: kind, refs: refs } : { kind: kind, refs: refs, n: n };
     const info = gmInfo({ type: 'gmark', gref: gref });
-    if (!info || !info.strokes.length) { toast(t('gmark.badedge')); return; }
+    if (!info || !info.strokes.length)
+    {
+      if (kind === 'right') toast(t('gmark.right.nointersect'));
+      else toast(t('gmark.badedge'));
+      return;
+    }
     if (gmFindDup(gref)) { toast(t('gmark.dup')); return; }
     const s = newShape('gmark', {}, { gref: gref, showAux: false });
     addBatch([s], t('gmark.done'));
@@ -14565,7 +14696,8 @@ html.aur #props .pb.on{
     }
     const bad = [];
     groups.forEach((list, nm) => { if (list.length > 1) bad.push(nm); });
-    const sig = bad.sort().join('|');
+    const allowRed = !dupRedOff();
+    const sig = allowRed ? bad.sort().join('|') : '';
     const changed = sig !== dupSig;
     dupSig = sig;
     let flagChanged = false;
@@ -14573,19 +14705,20 @@ html.aur #props .pb.on{
     {
       if (!s || s.type !== 'mark') continue;
       const nm = (s.dslName || (s.geom.text || '').trim());
-      const want = !!(nm && bad.indexOf(nm) >= 0);
+      const want = allowRed && !!(nm && bad.indexOf(nm) >= 0);
       if (!!s.__dup !== want) { s.__dup = want; flagChanged = true; }
       if (!want && '__dup' in s) { delete s.__dup; }
     }
     if (changed && dupEl)
     {
-      if (bad.length)
+      if (allowRed && bad.length)
       {
         dupEl.classList.add('show');
         dupEl.textContent = '重名点：' + bad.join('、') + ' —— 同名点已标红，请改名后再引用';
       }
       else dupEl.classList.remove('show');
     }
+    else if (!allowRed && dupEl) dupEl.classList.remove('show');
     return changed || flagChanged;
   }
 
@@ -15019,8 +15152,8 @@ html.aur #props .pb.on{
   const _drawShape = drawShape;
   drawShape = function (g, s)
   {
-    /* 孤儿标点（失去父图形 / 交点）→ 永远标黄提示，优先级高于隐藏 */
-    if (s && s.__v2orphan && s.type === 'mark')
+    /* 孤儿标点（失去父图形 / 交点）→ 标黄提示，优先级高于隐藏 */
+    if (s && s.__v2orphan && s.type === 'mark' && !orphanYellowOff())
     {
       const saved = s.style && s.style.stroke;
       try
@@ -15031,6 +15164,8 @@ html.aur #props .pb.on{
       }
       finally { if (s.style) s.style.stroke = saved; }
     }
+    if (s && s.__v2orphan && s.type === 'mark') delete s.__v2orphan;
+    if (s && s.__v2hidden && invalidShapesHiddenOff()) delete s.__v2hidden;
     if (s && s.__v2hidden) return;
     return _drawShape.apply(null, arguments);
   };
@@ -15235,6 +15370,9 @@ html.aur #props .pb.on{
     pickBar.classList.remove('show');
     render();
     try { p.run(p.pts, p.v); } catch (err) { toast((err && err.message) || String(err)); }
+    /* 点选结束后仍保持在“更多”工具封面（不能退回选择工具），并自动续上同一封面工具 */
+    try { if (typeof window.__chalkMoreReplay === 'function') window.__chalkMoreReplay(); } catch (_) { }
+    try { if (typeof syncToolUI === 'function') syncToolUI(); } catch (_) { }
   }
 
   /* 命中检测（屏幕 14px 内） */
@@ -15620,6 +15758,7 @@ html.aur #props .pb.on{
         const arr=(items||[]).map(it=>{
           const orig=it.run;
           const isAction=/(^|\.)(clear|home)$/.test(it.id||'');
+          const isSelfTool=/^(angle\.adjust|v2pt\.(discrete|spr))$/.test(it.id||'');
           return Object.assign({},it,{
             /* 更多菜单的黑色选中项跟随 Dock 封面工具，而不是残留的内部 tool 状态 */
             on: () => (window.__dockMoreCur || 'angle.adjust') === it.id,
@@ -15627,9 +15766,19 @@ html.aur #props .pb.on{
               if(!isAction){
                 window.__dockMoreCur=it.id;
                 window.__dockMoreIcon=it.icon||'curve';
+                window.__dockMoreActive=true;
               }
+              /* 点选类更多工具不依赖底层 tool：先回到选择工具，避免残留的角度工具在点选结束后接管画布 */
+              if(!isAction && !isSelfTool){ try{ setTool('select'); }catch(_){} }
               if(typeof orig==='function') orig();
               else if(it.id) setTool(it.id);
+              /* 工具内部可能调用 setTool（会清掉更多状态），执行完重新固定到更多工具 */
+              if(!isAction){ window.__dockMoreCur=it.id; window.__dockMoreIcon=it.icon||'curve'; window.__dockMoreActive=true; }
+              if(!isAction){
+                let picking=false;
+                try{ picking=!!(typeof window.__chalkPickInfo==='function' && window.__chalkPickInfo()); }catch(_){}
+                window.__chalkMoreRepeatable=picking;
+              }
               try{ syncToolUI(); }catch(_){}
             }
           });
@@ -15669,6 +15818,10 @@ html.aur #props .pb.on{
         window.__dockMoreCur='angle.adjust'; window.__dockMoreIcon='angle';
         try{ setTool('angle'); }catch(_){}
       } else setTool('angle');
+    };
+    window.__chalkMoreReplay = () => {
+      if(!window.__dockMoreActive || !window.__chalkMoreRepeatable) return;
+      applyMoreCover();
     };
     moreBtn.addEventListener('click',e=>{
       e.stopPropagation();
@@ -15890,6 +16043,12 @@ html.aur #props .pb.on{
     rebuildIndex();
   }
   window.__v2Hydrate = hydrateRuntime;
+  /* 设置里切换“重名标红 / 失效隐藏 / 失效标黄”后，清运行时标志并按当前设置重新计算 */
+  window.__v2DisplayPrefsChanged = function ()
+  {
+    try { hydrateRuntime(); } catch (_) { }
+    try { validateNames(); } catch (_) { }
+  };
 
   window.ChalkDSL =
   {
