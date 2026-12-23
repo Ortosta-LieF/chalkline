@@ -2575,7 +2575,7 @@ const eraserActive=()=>tool==='oerase'||tool==='derase';
 
 let hist=[], hi=-1, laterTimer=0;
 /* 运行时临时标志不进存档 / 不进历史，避免重进画布后图形“带着隐藏/标黄状态”复活 */
-const RUNTIME_KEY=/^__(psig|last|v2hidden|v2orphan|v2scan|dup|v2canvas|v2free|wpts|ww)$/;
+const RUNTIME_KEY=/^__(psig|last|v2hidden|v2orphan|v2scan|dup|v2canvas|v2free|wpts|ww|snapA|snapB|snapC|snapRef)$/;
 const cleanJSON=v=>JSON.stringify(v,(k,val)=>RUNTIME_KEY.test(k)?undefined:val);
 const snap=()=>cleanJSON(shapes);
 function pushHistory(){
@@ -3123,8 +3123,57 @@ function drawBrush(g,s){
 
 /* ---------- 标点：交点 / 圆心 ---------- */
 const MARK_SIZE=15;
-let markCands=[], markEdit=null, hintMark=false, hintLines=false, hintAngle=false, hintAngle2=false;
+let markCands=[], markCandRefs=[], candUid=0, lastSnapRef=null;
+let markEdit=null, hintMark=false, hintLines=false, hintAngle=false, hintAngle2=false;
 let snappedStart=null, snappedEnd=null;   // 直线起止点吸附到交点 / 圆心 / 切点时的位置
+/* 吸附候选的结构化来源：与 markCands 一一对应
+   inter（两图形交点，index 与 DAG inter 节点一致）/ center（圆心）/ focus（椭圆焦点）/
+   endpoint（线段端点），供 scanBindings 直接生成 DAG 依赖，不再靠坐标反猜 */
+function candSid(s){
+  if(!s.id) s.id='s'+(Date.now()%1e7)+((candUid++)%997);
+  return s.id;
+}
+function shapeSegsWorld(s){
+  const out=[];
+  if(!s||s.type==='mark'||s.type==='text'||s.type==='circle'||s.type==='ellipse'||s.type==='curve'||s.type==='erase') return out;
+  if(s.type==='line') out.push([ap(s.m,s.geom.a[0],s.geom.a[1]), ap(s.m,s.geom.b[0],s.geom.b[1])]);
+  else if(s.type==='lines') lineGroupSegs(s).forEach(([a,b])=>out.push([ap(s.m,a[0],a[1]), ap(s.m,b[0],b[1])]));
+  else if(s.type==='tri'||s.type==='quad'){
+    const p=s.geom.p;
+    for(let i=0;i<p.length;i++) out.push([ap(s.m,p[i][0],p[i][1]), ap(s.m,p[(i+1)%p.length][0],p[(i+1)%p.length][1])]);
+  }
+  return out;
+}
+function fallbackIntersections(A,B){
+  const ca=(A.type==='circle'||A.type==='ellipse')?conicOf(A):null;
+  const cb=(B.type==='circle'||B.type==='ellipse')?conicOf(B):null;
+  const out=[];
+  if(ca&&cb) return conicConicPts(ca,cb);
+  if(ca||cb){
+    const c=ca||cb, other=ca?B:A;
+    for(const [a,b] of shapeSegsWorld(other)) out.push.apply(out,conicLinePts(c,a,b));
+  } else {
+    const sa=shapeSegsWorld(A), sb=shapeSegsWorld(B);
+    for(const [a,b] of sa) for(const [c,d] of sb){ const p=segInt(a,b,c,d); if(p) out.push(p); }
+  }
+  const keep=[];
+  for(const p of out) if(isFinite(p[0])&&isFinite(p[1])&&!keep.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<0.08)) keep.push(p);
+  return keep;
+}
+function snapRefNear(q,tol,except){
+  if(!markCands.length) computeCands();
+  let best=null, bd=tol;
+  for(let i=0;i<markCands.length;i++){
+    const ref=markCandRefs[i];
+    if(!ref) continue;
+    const d=Math.hypot(markCands[i][0]-q[0],markCands[i][1]-q[1]);
+    if(d<=bd){ bd=d; best=ref; }
+  }
+  return best;
+}
+window.__chalkSnapRefNear=snapRefNear;
+window.__chalkComputeCands=computeCands;
+window.__chalkLastSnapRef=()=>lastSnapRef;
 
 function segInt(p1,p2,p3,p4){
   const d1x=p2[0]-p1[0], d1y=p2[1]-p1[1];
@@ -3287,59 +3336,64 @@ function conicConicPts(c1,c2){
 
 let candSig='';
 function computeCands(force){
-  const sig=W+'|'+H+'|'+view.x.toFixed(1)+','+view.y.toFixed(1)+','+view.k.toFixed(3)+'|'+shapes.filter(s=>s.type!=='mark')
-    .map(s=>s.id+s.type+(s.showAux?'a':'')+(s.m?s.m.map(v=>v.toFixed(1)).join(','):'')+JSON.stringify(s.geom)).join(';');
+  const list=shapes.filter(s=>s && s.type!=='mark');
+  const sig=W+'|'+H+'|'+view.x.toFixed(1)+','+view.y.toFixed(1)+','+view.k.toFixed(3)+'|'+list
+    .map(s=>s.id+s.type+(s.showAux?'a':'')+(s.__v2hidden?'h':'')+(s.m?s.m.map(v=>v.toFixed(1)).join(','):'')+JSON.stringify(s.geom)).join(';');
   if(!force && sig===candSig) return;
   candSig=sig;
-  markCands=[];
-  const segs=allSegs();
+  markCands=[]; markCandRefs=[];
   const vr0=viewWorldRect();
-  const add=(x,y)=>{
+  const add=(x,y,ref)=>{
     if(!isFinite(x)||!isFinite(y)) return;
     if(x<vr0[0]-60||y<vr0[1]-60||x>vr0[2]+60||y>vr0[3]+60) return;
     for(const c of markCands) if(Math.hypot(c[0]-x,c[1]-y)<7) return;
-    markCands.push([x,y]);
+    markCands.push([x,y]); markCandRefs.push(ref||null);
   };
-  // 线段 × 线段
-  for(let i=0;i<segs.length;i++){
-    for(let j=i+1;j<segs.length;j++){
-      const p=segInt(segs[i][0],segs[i][1],segs[j][0],segs[j][1]);
-      if(p) add(p[0],p[1]);
+  const geo=shapes.filter(s=>s && s.type!=='mark' && !s.__v2hidden &&
+    (s.type==='circle'||s.type==='ellipse'||shapeSegsWorld(s).length));
+  const segs=[], segInfo=[], conics=[];
+  for(const s of geo){
+    if(s.type==='circle'||s.type==='ellipse'){ conics.push(conicOf(s)); continue; }
+    const ss=shapeSegsWorld(s), sid=candSid(s);
+    for(let k=0;k<ss.length;k++){ segs.push(ss[k]); segInfo.push({a:ss[k][0],b:ss[k][1],id:sid,seg:k}); }
+  }
+  /* 交点：优先调用 DAG 的 intersections + polarOrder，index 与 inter 节点完全一致 */
+  const v2Inter=window.__v2ShapeIntersections;
+  for(let i=0;i<geo.length;i++){
+    for(let j=i+1;j<geo.length;j++){
+      const A=geo[i], B=geo[j];
+      let pts=null;
+      if(v2Inter){ try{ pts=v2Inter(A,B); }catch(_){ pts=null; } }
+      if(!pts) pts=fallbackIntersections(A,B);
+      for(let k=0;k<pts.length;k++)
+        add(pts[k][0], pts[k][1], {k:'inter', ia:candSid(A), ib:candSid(B), index:k});
     }
   }
-  // 线段 × 圆 / 椭圆（相交、相切、端点）
-  const conics=shapes.filter(s=>s.type==='circle'||s.type==='ellipse').map(conicOf);
-  for(const c of conics){
-    for(const [a,b] of segs){
-      for(const p of conicLinePts(c,a,b)) add(p[0],p[1]);
-    }
-  }
-  // 圆 / 椭圆 相互之间
-  for(let i=0;i<conics.length;i++)
-    for(let j=i+1;j<conics.length;j++)
-      for(const p of conicConicPts(conics[i],conics[j])) add(p[0],p[1]);
-  // 圆心 / 椭圆焦点
+  /* 圆心 / 椭圆焦点 */
   for(const s of shapes){
-    if(!s.showAux) continue;
+    if(!s.showAux || s.__v2hidden) continue;
     if(s.type==='circle'){
-      const p=ap(s.m,s.geom.cx,s.geom.cy); add(p[0],p[1]);
+      const p=ap(s.m,s.geom.cx,s.geom.cy);
+      add(p[0],p[1],{k:'center', id:candSid(s)});
     } else if(s.type==='ellipse'){
-      const {cx,cy,rx,ry}=s.geom;
+      const {cx,cy,rx,ry}=s.geom, sid=candSid(s);
       if(rx>=ry){
         const c=Math.sqrt(Math.max(0,rx*rx-ry*ry));
-        let p=ap(s.m,cx-c,cy); add(p[0],p[1]);
-        p=ap(s.m,cx+c,cy); add(p[0],p[1]);
+        let p=ap(s.m,cx-c,cy); add(p[0],p[1],{k:'focus', id:sid, side:-1});
+        p=ap(s.m,cx+c,cy); add(p[0],p[1],{k:'focus', id:sid, side:1});
       } else {
         const d=Math.sqrt(Math.max(0,ry*ry-rx*rx));
-        let p=ap(s.m,cx,cy-d); add(p[0],p[1]);
-        p=ap(s.m,cx,cy+d); add(p[0],p[1]);
+        let p=ap(s.m,cx,cy-d); add(p[0],p[1],{k:'focus', id:sid, side:-1});
+        p=ap(s.m,cx,cy+d); add(p[0],p[1],{k:'focus', id:sid, side:1});
       }
     }
   }
-  // 线段自由端点：未与其余图形相交的端点也视作“交点”
+  /* 线段自由端点：未与其余线段 / 圆锥曲线相交的端点也视作吸附点 */
   const freeR=2.2;
-  for(let i=0;i<segs.length;i++){
-    for(const ep of segs[i]){
+  for(let i=0;i<segInfo.length;i++){
+    const info=segInfo[i];
+    for(let e=0;e<2;e++){
+      const ep=e?info.b:info.a;
       let linked=false;
       for(let j=0;j<segs.length && !linked;j++){
         if(j===i) continue;
@@ -3351,7 +3405,7 @@ function computeCands(force){
           if(Math.abs(Math.hypot(u[0],u[1])-1)<0.02){ linked=true; break; }
         }
       }
-      if(!linked) add(ep[0],ep[1]);
+      if(!linked) add(ep[0],ep[1],{k:'endpoint', id:info.id, seg:info.seg, end:e});
     }
   }
 }
@@ -3628,18 +3682,43 @@ function drawInkCuts(g, s){
 
 let inkScrCv=document.createElement('canvas');
 let inkScrCtx=inkScrCv.getContext('2d');
+/* 带 cuts 的笔迹按图形缓存离屏位图：内容签名不变时直接贴图，
+   擦除过程中只重绘被改动的那条笔迹，不再每帧重画全画布笔迹 */
+const inkStatCache=(typeof WeakMap==='function')?new WeakMap():null;
+const inkRenderCache=(typeof WeakMap==='function')?new WeakMap():null;
+function inkStatOf(s){
+  const pts=(s.geom&&s.geom.pts)||[], cuts=(s.geom&&s.geom.cuts)||[];
+  let st=inkStatCache&&inkStatCache.get(s);
+  if(!st||st.pRef!==pts||st.cRef!==cuts||st.pn>pts.length){
+    st={pRef:pts,cRef:cuts,pn:0,px:0,py:0,cutInfo:[],cutHash:''};
+    if(inkStatCache) inkStatCache.set(s,st);
+  }
+  for(let i=st.pn;i<pts.length;i++){ st.px+=pts[i][0]; st.py+=pts[i][1]; }
+  st.pn=pts.length;
+  let ch='';
+  for(let i=0;i<cuts.length;i++){
+    const c=cuts[i], cp=(c&&c.pts)||[];
+    const prev=st.cutInfo[i];
+    let start=0,hx=0,hy=0;
+    if(prev&&prev.ref===cp&&prev.n<=cp.length){ start=prev.n; hx=prev.hx; hy=prev.hy; }
+    for(let j=start;j<cp.length;j++){ hx+=cp[j][0]; hy+=cp[j][1]; }
+    ch+=cp.length+','+(Number(c.w)||0).toFixed(2)+','+(Math.round(hx*100)/100)+','+(Math.round(hy*100)/100)+';';
+    st.cutInfo[i]={ref:cp,n:cp.length,hx:hx,hy:hy};
+  }
+  if(st.cutInfo.length>cuts.length) st.cutInfo.length=cuts.length;
+  st.cutHash=ch;
+  return st;
+}
 function drawInkShape(g, s){
   if(!hasInkCuts(s)){ drawShape(g, s); return; }
   const m=g.getTransform();
-  let bb=localBBox(s);
+  const bb=localBBox(s);
   if(!isFinite(bb[0]) || !isFinite(bb[1]) || !isFinite(bb[2]) || !isFinite(bb[3])) return;
   let pad=8;
   if(s.type==='curve') pad+=(s.style.width||3)/2;
-  bb=[bb[0]-pad, bb[1]-pad, bb[2]+pad, bb[3]+pad];
-  if(!(bb[2]>bb[0]) || !(bb[3]>bb[1])) return;
   const full=mul([m.a,m.b,m.c,m.d,m.e,m.f], s.m);
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
-  for(const q of [[bb[0],bb[1]],[bb[2],bb[1]],[bb[2],bb[3]],[bb[0],bb[3]]]){
+  for(const q of [[bb[0]-pad,bb[1]-pad],[bb[2]+pad,bb[1]-pad],[bb[2]+pad,bb[3]+pad],[bb[0]-pad,bb[3]+pad]]){
     const w=ap(full,q[0],q[1]);
     if(w[0]<x0)x0=w[0]; if(w[1]<y0)y0=w[1];
     if(w[0]>x1)x1=w[0]; if(w[1]>y1)y1=w[1];
@@ -3649,28 +3728,39 @@ function drawInkShape(g, s){
   x1=Math.min(cw, Math.ceil(x1)+1); y1=Math.min(ch, Math.ceil(y1)+1);
   const w=x1-x0, h=y1-y0;
   if(w<=0 || h<=0) return;
-  if(inkScrCv.width<w || inkScrCv.height<h){
-    inkScrCv.width=Math.max(inkScrCv.width,w);
-    inkScrCv.height=Math.max(inkScrCv.height,h);
+  const st=inkStatOf(s), sm=s.m, sy=s.style||{};
+  const sig=s.type+'|'+sm.map(v=>Math.round(v*1000)/1000).join(',')
+    +'|'+st.pn+','+(Math.round(st.px*100)/100)+','+(Math.round(st.py*100)/100)
+    +'|'+sy.stroke+','+sy.width+','+sy.fill+','+sy.line
+    +'|'+st.cutHash
+    +'|'+m.a.toFixed(4)+','+m.b.toFixed(4)+','+m.c.toFixed(4)+','+m.d.toFixed(4)+','+m.e.toFixed(2)+','+m.f.toFixed(2);
+  let ent=inkRenderCache&&inkRenderCache.get(s);
+  if(!ent){
+    if(!inkRenderCache) return;
+    ent={cv:document.createElement('canvas'),ctx:null,sig:'',w:0,h:0};
+    ent.ctx=ent.cv.getContext('2d');
+    inkRenderCache.set(s,ent);
   }
-  const sc=inkScrCtx;
-  sc.setTransform(1,0,0,1,0,0);
-  sc.globalCompositeOperation='source-over';
-  sc.globalAlpha=1;
-  sc.clearRect(0,0,w,h);
-  sc.setTransform(m.a, m.b, m.c, m.d, m.e-x0, m.f-y0);
-  drawShape(sc, s);
-  sc.save();
-  sc.transform(s.m[0], s.m[1], s.m[2], s.m[3], s.m[4], s.m[5]);
-  drawInkCuts(sc, s);
-  sc.restore();
-  sc.setTransform(1,0,0,1,0,0);
+  if(ent.sig!==sig || ent.w!==w || ent.h!==h){
+    if(ent.cv.width!==w || ent.cv.height!==h){ ent.cv.width=w; ent.cv.height=h; }
+    const sc=ent.ctx;
+    sc.setTransform(1,0,0,1,0,0);
+    sc.globalCompositeOperation='source-over';
+    sc.globalAlpha=1;
+    sc.clearRect(0,0,w,h);
+    sc.setTransform(m.a, m.b, m.c, m.d, m.e-x0, m.f-y0);
+    drawShape(sc, s);
+    sc.save();
+    sc.transform(sm[0], sm[1], sm[2], sm[3], sm[4], sm[5]);
+    drawInkCuts(sc, s);
+    sc.restore();
+    ent.sig=sig; ent.w=w; ent.h=h;
+  }
   g.save();
   g.setTransform(1,0,0,1,0,0);
-  g.drawImage(inkScrCv, 0, 0, w, h, x0, y0, w, h);
+  g.drawImage(ent.cv, 0, 0, w, h, x0, y0, w, h);
   g.restore();
 }
-
 /* ---------- 墨迹像素命中判断（用于对象橡皮与擦除范围） ---------- */
 function distPointPath(p, pts){
   if(!pts || !pts.length) return Infinity;
@@ -4246,24 +4336,32 @@ function startDraw(p, e){
     current=newShape('curve',{pts:[p]});
     addPt(p);
   } else if(tool==='line'){
-    const s0=snapMarkPoint(p,null);
-    const a0=s0? s0 : p;
-    snappedStart=s0||null;
+    snappedStart=snapMarkPoint(p,null);
+    const a0=snappedStart? snappedStart : p;
     current=newShape('line',{a:a0,b:a0});
+    current.__snapA=snappedStart? lastSnapRef : null;
   } else if(tool==='paraline'||tool==='perpline'){
     current=newShape('lines',{a:p,b:p,mode:(tool==='perpline'?'cross':'para'),count:2,gap:24});
   } else if(tool==='circle'){
+    /* 圆工具按直径拖拽：圆心在 updateDraw 里吸附，起点不抢吸附 */
+    snappedStart=null;
     current=newShape('circle',{cx:p[0],cy:p[1],r:0});
+    current.__snapC=null;
   } else if(tool==='ellipse'){
-    current=newShape('ellipse',{cx:p[0],cy:p[1],rx:0,ry:0});
+    snappedStart=snapMarkPoint(p,null);
+    const c0=snappedStart? snappedStart : p;
+    current=newShape('ellipse',{cx:c0[0],cy:c0[1],rx:0,ry:0});
+    current.__snapC=snappedStart? lastSnapRef : null;
   } else if(tool==='rt'||tool==='iso'||tool==='scalene'){
     current=newShape('tri',{p:[p,p,p], kind:tool});
   } else if(tool==='rect'||tool==='square'||tool==='para'||tool==='rhombus'||tool==='trap'){
     current=newShape('quad',{p:[p,p,p,p], kind:tool});
   }
   mode='draw';
-  act={start:(current && current.type==='line')? current.geom.a.slice() : p, shift:!!e.shiftKey};
-  if(current && current.type==='line'){ snappedEnd=null; }
+  const st=(current && current.type==='line')? current.geom.a.slice()
+    : (current && current.type==='ellipse')? [current.geom.cx,current.geom.cy] : p;
+  act={start:st, shift:!!e.shiftKey};
+  if(current && current.type==='line'){ snappedEnd=null; current.__snapB=null; }
   render();
 }
 function addPt(p){
@@ -4273,17 +4371,21 @@ function addPt(p){
   if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>1.1) pts.push(p);
 }
 function snapMarkPoint(p, exclude, radiusPx){
+  lastSnapRef=null;
   if(typeof pre!=='undefined' && pre && pre.snapIntersect === false) return null;
   computeCands();
   /* 交点吸附范围与动点吸附范围保持一致（18px / 触控 24px） */
   const R=(radiusPx || (COARSE?24:18))/view.k;
-  let best=null, bd=R;
-  for(const c of markCands){
+  let best=-1, bd=R;
+  for(let i=0;i<markCands.length;i++){
+    const c=markCands[i];
     if(exclude && Math.hypot(c[0]-exclude[0], c[1]-exclude[1])<6) continue;
     const d=Math.hypot(c[0]-p[0], c[1]-p[1]);
-    if(d<bd){ bd=d; best=c; }
+    if(d<bd){ bd=d; best=i; }
   }
-  return best ? [best[0],best[1]] : null;
+  if(best<0) return null;
+  lastSnapRef=markCandRefs[best]||null;
+  return [markCands[best][0],markCands[best][1]];
 }
 function updateDraw(p,e){
   if(!current) return;
@@ -4298,18 +4400,27 @@ function updateDraw(p,e){
       const ang=Math.round(Math.atan2(b[1]-a[1],b[0]-a[0])/(Math.PI/12))*(Math.PI/12);
       b=[a[0]+Math.cos(ang)*d, a[1]+Math.sin(ang)*d];
     }
-    // 终点吸附到交点 / 圆心 / 切点
+    // 终点吸附到交点 / 圆心 / 切点 / 端点，并记录结构化来源
     const sb=snapMarkPoint(b, a);
-    if(sb){ b=sb; snappedEnd=sb; } else snappedEnd=null;
+    if(sb){ b=sb; snappedEnd=sb; current.__snapB=lastSnapRef; }
+    else { snappedEnd=null; current.__snapB=null; }
     current.geom.b=b;
   } else if(current.type==='lines'){
     current.geom.b=p.slice();
     const L=dist(current.geom.a,p);
     current.geom.gap=Math.max(11,Math.min(42,L*0.18));
   } else if(current.type==='circle'){
-    current.geom.cx=(a[0]+p[0])/2;
-    current.geom.cy=(a[1]+p[1])/2;
-    current.geom.r=Math.max(1,dist(a,p)/2);
+    const c0=[(a[0]+p[0])/2,(a[1]+p[1])/2];
+    const sc=snapMarkPoint(c0,null);
+    if(sc){
+      current.geom.cx=sc[0]; current.geom.cy=sc[1];
+      current.geom.r=Math.max(1,dist(a,sc));
+      current.__snapC=lastSnapRef;
+    } else {
+      current.geom.cx=c0[0]; current.geom.cy=c0[1];
+      current.geom.r=Math.max(1,dist(a,p)/2);
+      current.__snapC=null;
+    }
   } else if(current.type==='ellipse'){
     current.geom.rx=Math.abs(p[0]-a[0]);
     current.geom.ry=Math.abs(p[1]-a[1]);
@@ -7877,6 +7988,67 @@ if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   -webkit-user-select: text; user-select: text;
 }
 #v2Code:focus { box-shadow: 0 0 0 1.6px var(--hl); }
+.v2codehead #v2InsTok { margin-left: auto; flex: 0 0 auto; }
+.v2codebox { position: relative; }
+.v2-hl, .v2-hlnums, #v2Code {
+  font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace;
+  font-size: 12.5px; line-height: 20px; white-space: pre;
+}
+.v2-hl, .v2-hlnums, .v2-errbar { position: absolute; pointer-events: none; }
+.v2-hl {
+  inset: 0; padding: 10px 11px 10px 40px; overflow: hidden;
+  color: var(--ink); background: transparent; box-sizing: border-box;
+}
+.v2-hlnums {
+  left: 0; top: 0; width: 34px; height: 100%; padding: 10px 7px 10px 0;
+  overflow: hidden; text-align: right; color: var(--muted); opacity: .62; box-sizing: border-box;
+}
+.v2-errbar {
+  display: none; left: 0; right: 0; height: 20px;
+  background: rgba(229, 72, 77, .16); border-left: 3px solid #e5484d;
+}
+#v2Code {
+  position: relative; padding-left: 40px; background: transparent;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--ink);
+}
+#v2Code::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); opacity: 1; }
+.v2-hl .hl-fn { color: var(--hl); font-weight: 600; }
+.v2-hl .hl-kw { color: #c678dd; }
+.v2-hl .hl-num { color: #d9823c; }
+.v2-hl .hl-str { color: #3fb97a; }
+.v2-hl .hl-var { color: #56b6c2; }
+.v2-hl .hl-cmt { color: #8a94a6; font-style: italic; }
+.v2-hl .hl-op { color: var(--muted); }
+.v2-hlnums .hl-errnum { color: #e5484d; font-weight: 700; opacity: 1; }
+.v2-hlnums .hl-warnnum { color: #e5933c; font-weight: 700; opacity: 1; }
+.v2-hl .hl-missline { background: rgba(229, 72, 77, .11); border-radius: 3px; text-decoration: underline wavy rgba(229, 72, 77, .7); text-underline-offset: 3px; }
+.v2-hl .hl-ghostsemi { color: #e5484d; font-weight: 700; opacity: .85; padding-left: 1px; }
+.v2-semitip {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: auto;
+  padding: 3px 8px; border: 0; border-radius: 7px; cursor: pointer;
+  background: rgba(229, 72, 77, .14); color: #e5484d;
+  font: inherit; font-size: 11px; white-space: nowrap;
+}
+.v2-semitip[hidden] { display: none; }
+.v2-semitip b { font-weight: 700; text-decoration: underline; }
+.v2-semitip:not([hidden]) + #v2InsTok { margin-left: 0; }
+.v2-ac {
+  position: fixed; z-index: 140; display: none; width: 310px; max-height: 248px;
+  overflow: auto; padding: 5px; border-radius: 10px; background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 32px rgba(0, 0, 0, .22);
+  font: inherit;
+}
+.v2-ac.show { display: block; }
+.v2-ac-item {
+  display: flex; align-items: baseline; gap: 7px; padding: 6px 8px; border-radius: 7px;
+  cursor: pointer; overflow: hidden; white-space: nowrap;
+}
+.v2-ac-item.on { background: var(--press); }
+.v2-ac-k { color: var(--hl); font: 600 12px ui-monospace, Menlo, Consolas, monospace; }
+.v2-ac-cn { color: var(--ink); font-size: 11.5px; flex: 0 0 auto; }
+.v2-ac-sig { color: var(--muted); font: 11px ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; }
+#v2Code:focus { box-shadow: 0 0 0 1.6px var(--hl); }
 
 .v2runrow { display: flex; align-items: center; gap: 7px; margin-top: 8px; flex-wrap: wrap; }
 .v2run
@@ -8363,8 +8535,13 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   <div class="v2hintline"><span id="v2FnHint" data-i18n="dsl.hint">先选一个函数，或在画布上点选图形</span></div>
 
   <div id="v2CodeWrap" class="v2code">
-    <div class="v2codehead"><b data-i18n="dsl.code">代码终端</b><em data-i18n="dsl.code.hint">Ctrl+Enter 运行 · 点选画布可填入名称</em></div>
-    <textarea id="v2Code" spellcheck="false" rows="6" placeholder="pt A at (120, 320); pt B at (420, 320); A to B; cent(AB -> O); circle(O, A -> C); isc(C, AB) -> E, F;"></textarea>
+    <div class="v2codehead"><b data-i18n="dsl.code">代码终端</b><em data-i18n="dsl.code.hint">Ctrl+Enter 运行 · 点选画布可填入名称</em><button id="v2SemiTip" class="v2-semitip" type="button" hidden data-i18n-title="dsl.semi.title" title="未写分号的语句：点击一键补全（Ctrl+.）"><span id="v2SemiTipText"></span><b id="v2SemiFix"></b></button><button id="v2InsTok" class="v2ghost" type="button" data-i18n="dsl.insertTokBtn" data-i18n-title="dsl.insertTok" title="插入当前选中图形的名称">插入图形名</button></div>
+    <div id="v2CodeBox" class="v2codebox">
+      <div id="v2Hl" class="v2-hl" aria-hidden="true"></div>
+      <div id="v2HlNums" class="v2-hlnums" aria-hidden="true"></div>
+      <div id="v2ErrBar" class="v2-errbar" aria-hidden="true"></div>
+      <textarea id="v2Code" spellcheck="false" rows="6" placeholder="pt A at (120, 320); pt B at (420, 320); A to B; cent(AB -> O); circle(O, A -> C); isc(C, AB) -> E, F;"></textarea>
+    </div>
     <div class="v2runrow">
       <button id="v2Prev" class="v2run ghost" data-i18n="dsl.preview">预览</button>
       <button id="v2Run" class="v2run" data-i18n="dsl.run">运行</button>
@@ -8380,8 +8557,9 @@ html[lang="en"] .gcard.current::after { content: 'Current'; }
   </div>
 </div>
 
-<!-- 函数下拉 -->
+<!-- 函数下拉 / 代码补全 -->
 <div id="v2FnDrop" class="v2fnlist"></div>
+<div id="v2Ac" class="v2-ac"></div>
 
 <!-- 函数字典 -->
 <div id="v2Dict" class="v2dict">
@@ -9644,6 +9822,15 @@ html.aur #props .pb.on{
   i18n('dsl.hint', '先选一个函数，或在画布上点选图形', 'Pick a function, or click a shape on canvas');
   i18n('dsl.code', '代码终端', 'Code terminal');
   i18n('dsl.code.hint', 'Ctrl+Enter 运行 · 点选画布可填入名称', 'Ctrl+Enter to run · click canvas to fill names');
+  i18n('dsl.insertTokBtn', '插入图形名', 'Insert names');
+  i18n('dsl.insertTok', '一键插入当前选中图形的名称', 'Insert selected shape names');
+  i18n('dsl.insertTok.none', '请先选中画布上的图形', 'Select a shape on the canvas first');
+  i18n('dsl.insertTok.ok', '已插入图形名', 'Inserted shape names');
+  i18n('dsl.semi.title', '未写分号的语句：点击一键补全（Ctrl+.）', 'Statements missing ";" — click to fix (Ctrl+.)');
+  i18n('dsl.semi.tip', '第 {n} 行缺少分号', 'Missing ";" on line {n}');
+  i18n('dsl.semi.fix', '补上 ;', 'Add ;');
+  i18n('dsl.semi.fixAll', '全部补上 ;', 'Add all ;');
+  i18n('dsl.semi.fixed', '已补上分号', 'Added semicolon(s)');
   i18n('dsl.preview', '预览', 'Preview');
   i18n('dsl.run', '运行', 'Run');
   i18n('dsl.clear', '清除预览', 'Clear preview');
@@ -9946,11 +10133,12 @@ html.aur #props .pb.on{
   /* ---------------------------------------------------------
      2. 词法
      --------------------------------------------------------- */
-  function splitStatements(src)
+  function splitStatementsWithLines(src)
   {
     /* 严格分词：每条指令必须以 ; 结尾。顶层换行只允许出现在分号之后；
        括号内可以换行（例如 sprParent 嵌套参数），但不允许缺少分号。
-       支持 "..." / '...' 带引号字符串（用于文字内容、颜色、名称等参数）。 */
+       支持 "..." / '...' 带引号字符串（用于文字内容、颜色、名称等参数）。
+       同时记录每条语句的起始行号，供 DSL 编辑器错误定位。 */
     const text = String(src == null ? '' : src);
     const out = [];
     let depth = 0, cur = '', line = 1, startLine = 1;
@@ -9974,19 +10162,32 @@ html.aur #props .pb.on{
         if (ch === '\n') line++;
         continue;
       }
+      if (ch === '/' && text[i + 1] === '/')
+      {
+        /* 行注释：跳过到换行前，换行本身照常走下面的分号检查 */
+        const nl = text.indexOf('\n', i + 2);
+        i = nl < 0 ? text.length : nl - 1;
+        continue;
+      }
       if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
       if (ch === '(') depth++;
       else if (ch === ')')
       {
-        if (depth === 0) throw new SyntaxError('语法错误：多余的右括号 ")"（第 ' + line + ' 行）');
+        if (depth === 0)
+        {
+          const e = new SyntaxError('语法错误：多余的右括号 ")"（第 ' + line + ' 行）');
+          e.line = line;
+          throw e;
+        }
         depth--;
       }
       if (ch === ';' && depth === 0)
       {
         cur += ch;
         const st = cur.trim();
-        if (st && st !== ';') out.push(st);
+        if (st && st !== ';') out.push({ text: st, line: startLine });
         cur = '';
+        startLine = line;
         continue;
       }
       if (ch === '\n' && depth === 0)
@@ -9995,21 +10196,33 @@ html.aur #props .pb.on{
         if (st) throw miss(st, startLine);
         cur = '';
         line++;
+        startLine = line;
         continue;
       }
       if (ch === '\n') line++;
       cur += ch;
     }
-    if (quote) throw new SyntaxError('语法错误：字符串引号没有闭合');
-    if (depth !== 0) throw new SyntaxError('语法错误：括号没有闭合（缺少 ' + depth + ' 个 ")"）');
+    if (quote)
+    {
+      const e = new SyntaxError('语法错误：字符串引号没有闭合（第 ' + startLine + ' 行起）');
+      e.line = startLine;
+      throw e;
+    }
+    if (depth !== 0)
+    {
+      const e = new SyntaxError('语法错误：括号没有闭合（缺少 ' + depth + ' 个 ")"）（第 ' + startLine + ' 行起）');
+      e.line = startLine;
+      throw e;
+    }
     const rest = cur.trim();
     if (rest)
     {
       if (!/;\s*$/.test(rest)) throw miss(rest, startLine);
-      out.push(rest);
+      out.push({ text: rest, line: startLine });
     }
     return out;
   }
+  function splitStatements(src) { return splitStatementsWithLines(src).map(x => x.text); }
 
   function splitTop(s, sep)
   {
@@ -10598,6 +10811,8 @@ html.aur #props .pb.on{
       return { p: p, th: th, i: i };
     }).sort((x, y) => (x.th - y.th) || (x.i - y.i)).map(o => o.p);
   }
+  /* 主脚本吸附候选复用 DAG 同一套求交 + 极角排序，保证 index 与 inter 节点一致 */
+  window.__v2ShapeIntersections = (A, B) => polarOrder(intersections(A, B), A, B);
 
   /* ---------------------------------------------------------
      6.5 参数化引擎：依赖图（DAG）· 交点绑定 · 动点
@@ -10620,6 +10835,70 @@ html.aur #props .pb.on{
     if (!id) return null;
     for (let i = 0; i < shapes.length; i++) if (shapes[i].id === id) return shapes[i];
     return null;
+  }
+  /* 结构化吸附来源（ptRef）：把「吸附到什么」直接存进 DAG 节点的 ctor，
+     取代旧版靠坐标容差反猜父节点的方式。支持：
+     mark（标点）/ center（圆心）/ focus（椭圆焦点）/
+     inter（两图形交点，index 与 inter 节点一致）/ endpoint（线段端点） */
+  function conicFocusWorld(s, side)
+  {
+    if (!s || !isConic(s)) return null;
+    const G = s.geom || {};
+    if (s.type !== 'ellipse') return conicOf(s).C;
+    if (G.rx >= G.ry)
+    {
+      const c = Math.sqrt(Math.max(0, G.rx * G.rx - G.ry * G.ry));
+      return ap(s.m, G.cx + (side < 0 ? -c : c), G.cy);
+    }
+    const d = Math.sqrt(Math.max(0, G.ry * G.ry - G.rx * G.rx));
+    return ap(s.m, G.cx, G.cy + (side < 0 ? -d : d));
+  }
+  function ptRefDeps(ref)
+  {
+    if (!ref) return [];
+    if (ref.k === 'inter') return uniqIds([ref.ia, ref.ib]);
+    if (ref.id) return [ref.id];
+    return [];
+  }
+  function ptRefWorld(ref)
+  {
+    if (!ref) return null;
+    try
+    {
+      if (ref.k === 'mark')
+      {
+        const s = shapeById(ref.id);
+        return s && s.type === 'mark' ? ptOf(s) : null;
+      }
+      if (ref.k === 'center')
+      {
+        const s = shapeById(ref.id);
+        return s && isConic(s) ? conicOf(s).C : null;
+      }
+      if (ref.k === 'focus') return conicFocusWorld(shapeById(ref.id), ref.side);
+      if (ref.k === 'inter')
+      {
+        const A = shapeById(ref.ia), B = shapeById(ref.ib);
+        if (!A || !B) return null;
+        const pts = polarOrder(intersections(A, B), A, B);
+        return pts[ref.index] || null;
+      }
+      if (ref.k === 'endpoint')
+      {
+        const s = shapeById(ref.id);
+        if (!s) return null;
+        const sg = segsOf(s)[ref.seg || 0];
+        return sg ? sg[ref.end ? 1 : 0] : null;
+      }
+    }
+    catch (_) { }
+    return null;
+  }
+  function ptRefSig(ref)
+  {
+    const w = ptRefWorld(ref);
+    if (!w) return 'x';
+    return Math.round(w[0] * 1000) / 1000 + ',' + Math.round(w[1] * 1000) / 1000;
   }
   function vpShapeOf(name)
   {
@@ -10988,7 +11267,7 @@ html.aur #props .pb.on{
     if (!s) return 'x';
     const g = s.geom || {}, m = s.m || [1, 0, 0, 1, 0, 0];
     const R = v => Math.round(v * 1000) / 1000;
-    let k = s.type + ':' + R(m[0]) + ',' + R(m[1]) + ',' + R(m[4]) + ',' + R(m[5]);
+    let k = s.type + ':' + R(m[0]) + ',' + R(m[1]) + ',' + R(m[2]) + ',' + R(m[3]) + ',' + R(m[4]) + ',' + R(m[5]);
     if (g.p) k += ':' + g.p.map(q => R(q[0]) + ',' + R(q[1])).join(';');
     else if (s.type === 'circle') k += ':' + R(g.cx) + ',' + R(g.cy) + ',' + R(g.r);
     else if (s.type === 'line') k += ':' + R(g.a[0]) + ',' + R(g.a[1]) + ',' + R(g.b[0]) + ',' + R(g.b[1]);
@@ -11001,6 +11280,10 @@ html.aur #props .pb.on{
     const c = s.ctor;
     let sig = '';
     for (const id of (c.pa || [])) sig += id + '=' + sigOf(shapeById(id)) + ';';
+    if (c.ra1) sig += '|ra' + ptRefSig(c.ra1);
+    if (c.rb1) sig += '|rb' + ptRefSig(c.rb1);
+    if (c.rc) sig += '|rc' + ptRefSig(c.rc);
+    if (c.rs) sig += '|rs' + c.rs.map(ptRefSig).join(',');
     if (c.k === 'spr') sig += '|t' + (Number(c.t) || 0).toFixed(5) + '|th' + (Number(c.th) || 0).toFixed(5);
     if (c.k === 'spr' || c.k === 'inter' || c.k === 'segpt' || c.k === 'vertpt' || c.k === 'cirpt' || c.k === 'curpt' ||
         c.k === 'tri3' || c.k === 'pline' || c.k === 'mid' || c.k === 'midsegsrc' || c.k === 'poly2' || c.k === 'anchorpt' ||
@@ -11040,11 +11323,24 @@ html.aur #props .pb.on{
     }
     return best;
   }
+  /* 圆心吸附：直线端点贴在圆心上时直接依赖该圆（圆在 DAG 树上时端点随圆心一起动） */
+  function circleCenterNear(q, tol, except)
+  {
+    let best = null, bd = tol;
+    for (const s of shapes)
+    {
+      if (s === except || s.type !== 'circle' || s.__v2hidden) continue;
+      const C = ap(s.m, s.geom.cx, s.geom.cy);
+      const d = distPt(C, q);
+      if (d <= bd) { bd = d; best = s; }
+    }
+    return best;
+  }
   const TOL_BIND = 1.1;      /* 世界单位：手柄吸附的重合容差 */
 
   function scanBindings()
   {
-    /* 先绑定所有手画标点（跟随交点/圆心/端点），再绑定图形（跟随标点）。
+    /* 先绑定所有手画标点（跟随交点/圆心/焦点/端点），再绑定图形（跟随标点或吸附来源）。
        否则圆的 cirpt（依赖圆心标点）先建立，标点想绑 anchorpt（依赖圆）就形成环。 */
     for (let i = 0; i < shapes.length; i++)
     {
@@ -11060,7 +11356,7 @@ html.aur #props .pb.on{
       const s = shapes[i];
       if (!s || s.type === 'mark') continue;
       if (s.ctor || s.type === 'slider') continue;
-      /* 端点吸附到动点 / 动点相关点（交点、中点等）的手画线段立即建立 segpt 依赖 */
+      /* 端点吸附到动点 / 动点相关点的手画图形立即建立结构化 DAG 依赖 */
       try
       {
         if (s.type === 'line') bindLineAuto(s);
@@ -11071,53 +11367,115 @@ html.aur #props .pb.on{
     }
   }
 
+  /* 根据绘制时记录的吸附来源 / 当前几何解析出 ptRef：
+     ① 绘制时直接记录的来源（最准，不依赖事后容差反猜）
+     ② 已存在的标点（兼容旧行为）
+     ③ 吸附候选（交点 / 圆心 / 焦点 / 线段端点）
+     ④ 圆心兜底（showAux 关闭时仍能绑定） */
+  function bindingRefFor(s, slot, w, except)
+  {
+    const stored = s['__snap' + slot];
+    if (stored && ptRefDeps(stored).length && !wouldCycle(ensureSid(s), ptRefDeps(stored)))
+      return stored;
+    const m = markNear(w, TOL_BIND, except);
+    if (m && !wouldCycle(ensureSid(s), [ensureSid(m)]))
+      return { k: 'mark', id: ensureSid(m) };
+    try
+    {
+      if (typeof window.__chalkComputeCands === 'function') window.__chalkComputeCands();
+      if (typeof window.__chalkSnapRefNear === 'function')
+      {
+        const r = window.__chalkSnapRefNear(w, TOL_BIND, except);
+        if (r && ptRefDeps(r).length && !wouldCycle(ensureSid(s), ptRefDeps(r))) return r;
+      }
+    }
+    catch (_) { }
+    const cc = circleCenterNear(w, TOL_BIND, except);
+    if (cc && !wouldCycle(ensureSid(s), [ensureSid(cc)]))
+      return { k: 'center', id: ensureSid(cc) };
+    return null;
+  }
+
   function bindLineAuto(s)
   {
     if (s.dslInf) return;
     const A = ap(s.m, s.geom.a[0], s.geom.a[1]);
     const B = ap(s.m, s.geom.b[0], s.geom.b[1]);
-    const pa = markNear(A, TOL_BIND), pb = markNear(B, TOL_BIND);
-    if (!pa && !pb) return;
-    const c = { k: 'segpt', pa1: pa ? pa.id : null, pb1: pb ? pb.id : null, pa: [] };
-    if (pa) c.pa.push(pa.id);
-    if (pb) c.pa.push(pb.id);
-    if (wouldCycle(ensureSid(s), c.pa)) return;
-    s.ctor = c;
+    const ra = bindingRefFor(s, 'A', A, s);
+    const rb = bindingRefFor(s, 'B', B, s);
+    if (!ra && !rb) return;
+    const pa = uniqIds(ptRefDeps(ra).concat(ptRefDeps(rb)));
+    if (!pa.length || wouldCycle(ensureSid(s), pa)) return;
+    s.ctor = { k: 'segpt', ra1: ra, rb1: rb, pa: pa };
+    delete s.__snapA; delete s.__snapB;
   }
   function bindPolyAuto(s)
   {
-    const vs = [];
-    let any = false;
-    for (let i = 0; i < s.geom.p.length; i++)
+    const p = (s.geom && s.geom.p) || [];
+    const vs = [], rs = [], deps = [];
+    for (let i = 0; i < p.length; i++)
     {
-      const q = ap(s.m, s.geom.p[i][0], s.geom.p[i][1]);
-      const m = markNear(q, TOL_BIND, s);
-      vs.push(m ? m.id : null);
-      if (m) any = true;
+      const q = ap(s.m, p[i][0], p[i][1]);
+      const ref = bindingRefFor(s, 'V' + i, q, s);
+      rs.push(ref);
+      vs.push(ref && ref.k === 'mark' ? ref.id : null);
+      if (ref) deps.push.apply(deps, ptRefDeps(ref));
     }
-    if (!any) return;
-    const c = { k: 'vertpt', vs: vs, pa: vs.filter(Boolean) };
-    if (wouldCycle(ensureSid(s), c.pa)) return;
-    s.ctor = c;
+    if (!deps.length) return;
+    const pa = uniqIds(deps);
+    if (wouldCycle(ensureSid(s), pa)) return;
+    s.ctor = { k: 'vertpt', vs: vs, rs: rs, pa: pa };
   }
   function bindCircleAuto(s)
   {
     const c0 = ap(s.m, s.geom.cx, s.geom.cy);
-    const mc = markNear(c0, TOL_BIND);
-    /* 只绑定圆心；不绑定“圆上一点”（任何圆周上的标点都会被误判成半径锚点，
-       进而与交点标点形成 圆↔标点 的循环依赖，导致交点标点绑不上） */
-    if (!mc) return;
-    /* 若圆心标点已绑 anchorpt（跟随圆），圆就不反向绑 cirpt，避免 圆↔标点 成环 */
-    if (mc.ctor && (mc.ctor.k === 'anchorpt' && mc.ctor.sid === s.id)) return;
-    const c = { k: 'cirpt', center: mc.id, through: null, pa: [mc.id] };
-    if (wouldCycle(ensureSid(s), c.pa)) return;
-    s.ctor = c;
+    const rc = bindingRefFor(s, 'C', c0, s);
+    if (!rc) return;
+    /* 只绑定圆心；不绑定“圆上一点”（避免 圆↔标点 成环） */
+    if (rc.k === 'mark')
+    {
+      const mc = shapeById(rc.id);
+      if (mc && mc.ctor && mc.ctor.k === 'anchorpt' && mc.ctor.sid === s.id) return;
+    }
+    if (rc.k === 'center' && rc.id === s.id) return;
+    const pa = ptRefDeps(rc);
+    if (!pa.length || wouldCycle(ensureSid(s), pa)) return;
+    s.ctor = { k: 'cirpt', center: rc.k === 'mark' ? rc.id : null, through: null, rc: rc, pa: pa };
+    delete s.__snapC;
   }
 
   /* 标点：优先绑到两条图形的交点，其次绑到某条线上 */
   function bindMarkAuto(m)
   {
     const q = ptOf(m);
+    /* 吸附生成离散点时直接携带结构化来源，优先于事后几何反猜 */
+    if (m.__snapRef)
+    {
+      const ref = m.__snapRef;
+      const deps = ptRefDeps(ref);
+      if (deps.length && !wouldCycle(ensureSid(m), deps))
+      {
+        let c = null;
+        if (ref.k === 'inter')
+        {
+          const A = shapeById(ref.ia), B = shapeById(ref.ib);
+          if (A && B)
+            c = { k: 'inter', ia: ensureSid(A), ib: ensureSid(B),
+              a: ensureShapeName(A), b: ensureShapeName(B), index: ref.index, pa: [ensureSid(A), ensureSid(B)] };
+        }
+        else if (ref.k === 'center' || ref.k === 'focus')
+          c = { k: 'anchorpt', sid: ref.id, kind: ref.k, side: ref.side, pa: [ref.id] };
+        else if (ref.k === 'endpoint')
+          c = { k: 'anchorpt', sid: ref.id, seg: ref.seg, kind: ref.end ? 'end1' : 'end0', pa: [ref.id] };
+        if (c)
+        {
+          m.ctor = c;
+          m.__last = [q[0], q[1]];
+          delete m.__snapRef;
+          return;
+        }
+      }
+    }
     const cands = [];
     for (const o of shapes)
     {
@@ -11158,6 +11516,20 @@ html.aur #props .pb.on{
           if (wouldCycle(ensureSid(m), c.pa)) continue;
           m.ctor = c;
           return;
+        }
+        if (o.type === 'ellipse')
+        {
+          for (const side of [-1, 1])
+          {
+            const f = conicFocusWorld(o, side);
+            if (f && distPt(q, f) <= TOL_INTER)
+            {
+              const c = { k: 'anchorpt', sid: o.id, kind: 'focus', side: side, pa: [o.id] };
+              if (wouldCycle(ensureSid(m), c.pa)) continue;
+              m.ctor = c;
+              return;
+            }
+          }
         }
         continue;
       }
@@ -11332,40 +11704,92 @@ html.aur #props .pb.on{
     if (c.k === 'segpt')
     {
       const L = inv(s.m);
-      let changed = false;
+      let changed = false, orphan = false;
+      const putW = (w, key) =>
+      {
+        if (!w) return;
+        const lo = ap(L, w[0], w[1]);
+        const cur = s.geom[key];
+        if (Math.hypot(lo[0] - cur[0], lo[1] - cur[1]) > 0.002) { s.geom[key] = [lo[0], lo[1]]; changed = true; }
+      };
+      const putRef = (ref, key) =>
+      {
+        if (!ref) return;
+        const w = ptRefWorld(ref);
+        if (!w) { orphan = true; return; }
+        putW(w, key);
+      };
       const put = (pid, key) =>
       {
         if (!pid) return;
         const P = shapeById(pid);
-        if (!P) return;
-        const w = ptOf(P), lo = ap(L, w[0], w[1]);
-        const cur = s.geom[key];
-        if (Math.hypot(lo[0] - cur[0], lo[1] - cur[1]) > 0.002) { s.geom[key] = [lo[0], lo[1]]; changed = true; }
+        if (!P || P.type !== 'mark') return;
+        putW(ptOf(P), key);
       };
-      put(c.pa1, 'a'); put(c.pb1, 'b');
+      const putC = (pid, key) =>
+      {
+        if (!pid) return;
+        const P = shapeById(pid);
+        if (!P || !isConic(P)) return;
+        putW(conicOf(P).C, key);
+      };
+      /* 新格式：结构化 ptRef；旧格式：pa1/pb1（标点）与 ca1/cb1（圆心） */
+      if (c.ra1 || c.rb1)
+      {
+        putRef(c.ra1, 'a'); putRef(c.rb1, 'b');
+      }
+      else
+      {
+        put(c.pa1, 'a'); put(c.pb1, 'b');
+        putC(c.ca1, 'a'); putC(c.cb1, 'b');
+      }
+      setOrphan(s, orphan);
       return hideNode(s, false) || changed;
     }
     if (c.k === 'vertpt')
     {
       const L = inv(s.m);
-      let changed = false;
-      (c.vs || []).forEach((pid, i) =>
+      let changed = false, orphan = false;
+      const put = (w, i) =>
       {
-        if (!pid) return;
-        const P = shapeById(pid);
-        if (!P) return;
-        const w = ptOf(P), lo = ap(L, w[0], w[1]);
+        const lo = ap(L, w[0], w[1]);
         const cur = s.geom.p[i] || [0, 0];
         if (Math.hypot(lo[0] - cur[0], lo[1] - cur[1]) > 0.002) { s.geom.p[i] = [lo[0], lo[1]]; changed = true; }
-      });
+      };
+      if (c.rs)
+      {
+        (c.rs || []).forEach((ref, i) =>
+        {
+          if (!ref) return;
+          const w = ptRefWorld(ref);
+          if (!w) { orphan = true; return; }
+          put(w, i);
+        });
+      }
+      else
+      {
+        (c.vs || []).forEach((pid, i) =>
+        {
+          if (!pid) return;
+          const P = shapeById(pid);
+          if (!P) return;
+          put(ptOf(P), i);
+        });
+      }
+      setOrphan(s, orphan);
       return hideNode(s, false) || changed;
     }
     if (c.k === 'cirpt')
     {
-      const C = c.center ? shapeById(c.center) : null;
-      if (!C) return hideNode(s, true);
-      const w = ptOf(C), L = inv(s.m);
-      const lo = ap(L, w[0], w[1]);
+      let w = null;
+      if (c.rc) w = ptRefWorld(c.rc);
+      else
+      {
+        const C = c.center ? shapeById(c.center) : null;
+        if (C) w = ptOf(C);
+      }
+      if (!w) return hideNode(s, true);
+      const L = inv(s.m), lo = ap(L, w[0], w[1]);
       /* 椭圆：只需让中心跟随锚点，rx / ry 与旋转保持不变 */
       if (s.type === 'ellipse')
       {
@@ -11412,13 +11836,17 @@ html.aur #props .pb.on{
       setOrphan(s, false);
       return moved;
     }
-    /* 锚点：圆心 / 线段端点，跟随所属图形 */
+    /* 锚点：圆心 / 椭圆焦点 / 线段端点，跟随所属图形 */
     if (c.k === 'anchorpt')
     {
       const P = c.sid ? shapeById(c.sid) : null;
       if (!P) return setOrphan(s, true);
       let q = null;
-      if (c.kind === 'center' && isConic(P))
+      if (c.kind === 'focus' && isConic(P))
+      {
+        q = conicFocusWorld(P, c.side);
+      }
+      else if (c.kind === 'center' && isConic(P))
       {
         q = conicOf(P).C;
       }
@@ -13064,11 +13492,11 @@ html.aur #props .pb.on{
     opts = opts || {};
     const log = [];
     let stmts = [];
-    try { stmts = splitStatements(src); }
+    try { stmts = splitStatementsWithLines(src); }
     catch (err)
     {
       const msg = (err && err.message) || String(err);
-      return { ok: false, errors: [msg], syntax: true, syntaxError: err instanceof SyntaxError, log: log, created: 0 };
+      return { ok: false, errors: [msg], errorLine: (err && err.line) || null, syntax: true, syntaxError: err instanceof SyntaxError, log: log, created: 0 };
     }
     if (!stmts.length) return { ok: false, errors: ['没有可执行的语句'], log: log, created: 0 };
 
@@ -13076,16 +13504,18 @@ html.aur #props .pb.on{
     const before = shapes.length;
     let executed = 0;
     const errors = [];
+    let errorLine = null;
     for (let i = 0; i < stmts.length; i++)
     {
       try
       {
-        execStatement(stmts[i], log);
+        execStatement(stmts[i].text, log);
         executed++;
       }
       catch (err)
       {
-        errors.push('第 ' + (i + 1) + ' 句「' + stmts[i] + '」：' + ((err && err.message) || err));
+        errorLine = stmts[i].line;
+        errors.push('第 ' + (i + 1) + ' 句（第 ' + stmts[i].line + ' 行）「' + stmts[i].text + '」：' + ((err && err.message) || err));
         break;
       }
     }
@@ -13103,7 +13533,7 @@ html.aur #props .pb.on{
       }
     }
     rebuildIndex();
-    return { ok: errors.length === 0, errors: errors, log: log, created: shapes.length - before };
+    return { ok: errors.length === 0, errors: errors, errorLine: errorLine, log: log, created: shapes.length - before };
   }
 
   /* ---------------------------------------------------------
@@ -13680,6 +14110,7 @@ html.aur #props .pb.on{
   const $ = id => document.getElementById(id);
   const panelEl = $('v2Panel');
   const codeEl = $('v2Code');
+  const hlEl = $('v2Hl'), numsEl = $('v2HlNums'), errBarEl = $('v2ErrBar'), acEl = $('v2Ac'), insTokBtn = $('v2InsTok');
   const msgEl = $('v2Msg');
   const msg2El = $('v2Msg2');
   const prevEl = $('v2PreviewCode');
@@ -13782,8 +14213,16 @@ html.aur #props .pb.on{
     rebuildIndex();
     PREVIEW = added;
     render();
-    if (r.errors.length) setMsg(r.errors[0], 'err');
-    else setMsg('预览中：' + added.length + ' 个图元（灰色虚线为预览，点「运行」才真正生成）', 'ok');
+    if (r.errors.length)
+    {
+      if (typeof dslHlSetError === 'function') dslHlSetError(r.errorLine || 0);
+      setMsg(r.errors[0], 'err');
+    }
+    else
+    {
+      if (typeof dslHlSetError === 'function') dslHlSetError(0);
+      setMsg('预览中：' + added.length + ' 个图元（灰色虚线为预览，点「运行」才真正生成）', 'ok');
+    }
     return r;
   }
   function clearPreview()
@@ -13804,6 +14243,13 @@ html.aur #props .pb.on{
       return null;
     }
     const r = runScript(text);
+    let errLn = r.errorLine || null;
+    if (errLn == null && r.errors.length)
+    {
+      const mm = /第\s*(\d+)\s*行/.exec(r.errors[0]);
+      if (mm) errLn = Number(mm[1]);
+    }
+    if (typeof dslHlSetError === 'function') dslHlSetError(errLn || 0);
     const line = r.errors.length
       ? r.errors[0]
       : '✓ 已生成 ' + r.created + ' 个图元' + (r.log.length ? ' · ' + r.log.join(' · ') : '');
@@ -13837,6 +14283,7 @@ html.aur #props .pb.on{
       i1.focus();
     }
     syncCompose();
+    if (typeof dslHlRefresh === 'function') dslHlRefresh();
   }
 
   function showPanel(on)
@@ -15677,6 +16124,12 @@ html.aur #props .pb.on{
     } catch (_) { }
     const s = mkPoint(q[0], q[1], '');
     s.__v2free = true;
+    try
+    {
+      const sr = window.__chalkLastSnapRef && window.__chalkLastSnapRef();
+      if (sr) s.__snapRef = sr;
+    }
+    catch (_) { }
     const nm = freshName('P');
     s.dslName = nm;
     s.geom.text = nm;
@@ -16169,17 +16622,354 @@ html.aur #props .pb.on{
     });
   });
 
+  /* ---------------------------------------------------------
+     DSL 编辑器增强：语法高亮 / 函数名补全 / 错误行定位 / 插入图形名 / 未写分号提示
+     --------------------------------------------------------- */
+  const dslFnNames = new Set(Object.keys(REG).concat(Object.keys(DICT_MAP)));
+  const dslKwNames = new Set(['pt', 'at', 'to', 'in', 'on', 'deg', 'true', 'false', 'on', 'off', 'and', 'or']);
+  const dslTokRe = /(\/\/[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|(->|=>|[,;()])/g;
+  const semiTipEl = $('v2SemiTip'), semiTipTextEl = $('v2SemiTipText'), semiFixEl = $('v2SemiFix');
+  let dslErrorLine = 0;
+  let dslSemiMiss = [];
+  let acItems = [], acIdx = 0, acFrom = 0, acOpen = false;
+
+  /* 实时扫描未写分号的语句：词法与 splitStatementsWithLines 一致
+     返回 [{ line, pos, text }]，pos 为行尾应插入 ';' 的字符下标（行尾注释之前） */
+  function dslMissingSemiScan(code)
+  {
+    const text = String(code == null ? '' : code);
+    const miss = [];
+    let depth = 0, cur = '', startLine = 1;
+    let quote = null, esc = false;
+    let line = 1, codeEnd = 0;
+    const pushMiss = () =>
+    {
+      const st = cur.trim();
+      if (st && st.charAt(st.length - 1) !== ';') miss.push({ line: startLine, pos: codeEnd, text: st });
+    };
+    for (let i = 0; i < text.length; i++)
+    {
+      const ch = text[i];
+      if (quote)
+      {
+        if (esc) { esc = false; continue; }
+        if (ch === '\\') { esc = true; continue; }
+        if (ch === quote) quote = null;
+        cur += ch;
+        codeEnd = i + 1;
+        if (ch === '\n') line++;
+        continue;
+      }
+      if (ch === '/' && text[i + 1] === '/')
+      {
+        const nl = text.indexOf('\n', i + 2);
+        i = nl < 0 ? text.length : nl - 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; cur += ch; codeEnd = i + 1; continue; }
+      if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      if (ch === ';' && depth === 0)
+      {
+        cur = '';
+        startLine = line;
+        codeEnd = i + 1;
+        continue;
+      }
+      if (ch === '\n' && depth === 0)
+      {
+        pushMiss();
+        cur = '';
+        line++;
+        codeEnd = i + 1;
+        startLine = line;
+        continue;
+      }
+      cur += ch;
+      if (ch === '\n') { line++; codeEnd = i + 1; }
+      else if (ch !== ' ' && ch !== '\t' && ch !== '\r') codeEnd = i + 1;
+    }
+    if (!quote && depth === 0) pushMiss();
+    return miss;
+  }
+  function dslFixSemi()
+  {
+    if (!codeEl) return 0;
+    const miss = dslMissingSemiScan(codeEl.value);
+    if (!miss.length) return 0;
+    let val = codeEl.value;
+    const s = codeEl.selectionStart, e = codeEl.selectionEnd;
+    let ds = 0, de = 0;
+    for (let i = miss.length - 1; i >= 0; i--)
+    {
+      const p = miss[i].pos;
+      val = val.slice(0, p) + ';' + val.slice(p);
+      if (s != null && p <= s) ds++;
+      if (e != null && p <= e) de++;
+    }
+    codeEl.value = val;
+    try { codeEl.setSelectionRange(s + ds, e + de); } catch (_) { }
+    codeEl.dispatchEvent(new Event('input'));
+    setMsg(t('dsl.semi.fixed') + '：' + miss.length, 'ok');
+    return miss.length;
+  }
+  function dslHighlight(code, missLines)
+  {
+    const lines = String(code == null ? '' : code).split('\n');
+    const bad = missLines || null;
+    return lines.map((ln, idx) =>
+    {
+      let out = '', pos = 0, m;
+      dslTokRe.lastIndex = 0;
+      while ((m = dslTokRe.exec(ln)))
+      {
+        if (m.index > pos) out += esc(ln.slice(pos, m.index));
+        const txt = m[0], low = txt.toLowerCase();
+        let cls = '';
+        if (m[1]) cls = 'hl-cmt';
+        else if (m[2]) cls = 'hl-str';
+        else if (m[3]) cls = 'hl-num';
+        else if (m[4])
+        {
+          if (dslFnNames.has(low)) cls = 'hl-fn';
+          else if (dslKwNames.has(low)) cls = 'hl-kw';
+          else if (IDX.has(txt) || ALIAS.has(txt) || VPTS.has(txt)) cls = 'hl-var';
+        }
+        else if (m[5]) cls = 'hl-op';
+        out += cls ? '<span class="' + cls + '">' + esc(txt) + '</span>' : esc(txt);
+        pos = m.index + txt.length;
+      }
+      if (pos < ln.length) out += esc(ln.slice(pos));
+      if (bad && bad.has(idx + 1))
+        return '<span class="hl-missline">' + out + '</span><span class="hl-ghostsemi">;</span>';
+      return out;
+    }).join('\n') + '\n';
+  }
+  function dslHlSyncScroll()
+  {
+    if (hlEl) { hlEl.scrollTop = codeEl.scrollTop; hlEl.scrollLeft = codeEl.scrollLeft; }
+    if (numsEl) numsEl.scrollTop = codeEl.scrollTop;
+    dslHlErrorPos();
+  }
+  function dslHlErrorPos()
+  {
+    if (!errBarEl) return;
+    if (!dslErrorLine || !codeMode)
+    {
+      errBarEl.style.display = 'none';
+      return;
+    }
+    const lines = codeEl.value.split('\n').length;
+    if (dslErrorLine > lines) { errBarEl.style.display = 'none'; return; }
+    errBarEl.style.display = 'block';
+    const top = Math.max(0, Math.min(Math.max(0, codeEl.clientHeight - 20), 10 + (dslErrorLine - 1) * 20 - codeEl.scrollTop));
+    errBarEl.style.top = top + 'px';
+  }
+  function dslSemiTipUpdate(miss)
+  {
+    if (!semiTipEl) return;
+    const m = miss || dslSemiMiss || [];
+    if (!m.length || !codeMode)
+    {
+      semiTipEl.hidden = true;
+      semiTipEl.classList.remove('show');
+      return;
+    }
+    const sep = I18N_LANG === 'en' ? ', ' : '、';
+    const shown = m.slice(0, 4).map(x => x.line).join(sep) + (m.length > 4 ? '…' : '');
+    semiTipTextEl.textContent = t('dsl.semi.tip').replace('{n}', shown);
+    semiFixEl.textContent = m.length > 1 ? t('dsl.semi.fixAll') : t('dsl.semi.fix');
+    semiTipEl.hidden = false;
+    semiTipEl.classList.add('show');
+  }
+  function dslHlRefresh()
+  {
+    if (!hlEl || !numsEl) return;
+    const code = codeEl.value;
+    dslSemiMiss = dslMissingSemiScan(code);
+    const missLines = new Set(dslSemiMiss.map(x => x.line));
+    hlEl.innerHTML = dslHighlight(code, missLines);
+    const lines = code.split('\n').length;
+    let nums = '';
+    for (let i = 1; i <= lines; i++)
+    {
+      let cls = '';
+      if (i === dslErrorLine) cls = ' class="hl-errnum"';
+      else if (missLines.has(i)) cls = ' class="hl-warnnum"';
+      nums += (cls ? '<span' + cls + '>' + i + '</span>' : i) + '\n';
+    }
+    numsEl.innerHTML = nums;
+    dslSemiTipUpdate(dslSemiMiss);
+    dslHlSyncScroll();
+  }
+  function dslHlSetError(line)
+  {
+    dslErrorLine = Math.max(0, Number(line) || 0);
+    dslHlRefresh();
+    if (dslErrorLine > 0 && codeMode)
+    {
+      const lines = codeEl.value.split('\n');
+      const idx = Math.min(dslErrorLine - 1, lines.length - 1);
+      let start = 0;
+      for (let i = 0; i < idx; i++) start += lines[i].length + 1;
+      codeEl.scrollTop = Math.max(0, (dslErrorLine - 1) * 20 - codeEl.clientHeight / 2 + 40);
+      try { codeEl.setSelectionRange(start, start + lines[idx].length); } catch (_) { }
+      dslHlSyncScroll();
+    }
+  }
+
+  function dslAcCandidates(prefix)
+  {
+    const p = String(prefix || '').toLowerCase();
+    const out = [], seen = new Set();
+    for (const k of Object.keys(REG))
+    {
+      const d = DICT_MAP[k], cn = d ? d.cn : '';
+      if (!p || k.toLowerCase().indexOf(p) === 0 || cn.toLowerCase().indexOf(p) === 0)
+      {
+        out.push({ k: k, cn: cn, sig: d ? d.sig : '' });
+        seen.add(k);
+      }
+    }
+    if (p)
+    {
+      for (const a of Object.keys(DSL_ALIAS))
+      {
+        const k = DSL_ALIAS[a];
+        if (!REG[k] || seen.has(k) || a.toLowerCase().indexOf(p) !== 0) continue;
+        const d = DICT_MAP[k];
+        out.push({ k: k, cn: (d ? d.cn : '') + ' · ' + a, sig: d ? d.sig : '' });
+        seen.add(k);
+      }
+    }
+    return out.slice(0, 8);
+  }
+  function dslAcRender()
+  {
+    if (!acEl) return;
+    acEl.innerHTML = acItems.map((it, i) =>
+      '<div class="v2-ac-item' + (i === acIdx ? ' on' : '') + '" data-i="' + i + '">' +
+      '<span class="v2-ac-k">' + esc(it.k) + '</span>' +
+      '<span class="v2-ac-cn">' + esc(it.cn || '') + '</span>' +
+      '<span class="v2-ac-sig">' + esc(it.sig || '') + '</span></div>').join('');
+    const on = acEl.querySelector('.v2-ac-item.on');
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+  }
+  function dslAcClose()
+  {
+    acOpen = false;
+    if (acEl) acEl.classList.remove('show');
+  }
+  function dslAcUpdate()
+  {
+    if (!acEl || !codeMode || document.activeElement !== codeEl) { dslAcClose(); return; }
+    const s = codeEl.selectionStart;
+    if (s == null || s !== codeEl.selectionEnd) { dslAcClose(); return; }
+    const before = codeEl.value.slice(0, s);
+    const m = /([A-Za-z_\u4e00-\u9fff][A-Za-z0-9_\u4e00-\u9fff]*)$/.exec(before);
+    if (!m) { dslAcClose(); return; }
+    acItems = dslAcCandidates(m[1]);
+    if (!acItems.length) { dslAcClose(); return; }
+    acFrom = s - m[1].length;
+    acIdx = 0;
+    dslAcRender();
+    acEl.classList.add('show');
+    acOpen = true;
+    const r = codeEl.getBoundingClientRect();
+    const lineIdx = before.split('\n').length - 1;
+    const top = Math.min(window.innerHeight - 260, Math.max(8, r.top + 10 + (lineIdx - codeEl.scrollTop / 20) * 20 + 22));
+    acEl.style.left = Math.min(window.innerWidth - 320, Math.max(8, r.left + 40)) + 'px';
+    acEl.style.top = top + 'px';
+  }
+  function dslAcAccept(i)
+  {
+    const it = acItems[i];
+    if (!it) return;
+    const e = codeEl.selectionEnd == null ? codeEl.value.length : codeEl.selectionEnd;
+    let ins = it.k;
+    const d = DICT_MAP[it.k];
+    if (d && d.sig && d.sig.indexOf(it.k + '(') === 0) ins += '(';
+    codeEl.value = codeEl.value.slice(0, acFrom) + ins + codeEl.value.slice(e);
+    const pos = acFrom + ins.length;
+    try { codeEl.setSelectionRange(pos, pos); } catch (_) { }
+    dslAcClose();
+    codeEl.dispatchEvent(new Event('input'));
+    codeEl.focus();
+    if (it.sig) setHint('<b>' + esc(it.cn || it.k) + '</b> <span class="k">' + esc(it.sig) + '</span>');
+  }
+  if (acEl)
+  {
+    acEl.addEventListener('pointerdown', e =>
+    {
+      e.preventDefault();
+      const row = e.target && e.target.closest ? e.target.closest('.v2-ac-item') : null;
+      if (row) dslAcAccept(Number(row.dataset.i));
+    });
+  }
+  if (insTokBtn)
+  {
+    insTokBtn.addEventListener('click', () =>
+    {
+      const ids = (typeof sel !== 'undefined' && sel) ? Array.from(sel) : [];
+      const toks = [];
+      for (const id of ids)
+      {
+        const s = shapes.find(x => x.id === id);
+        if (!s) continue;
+        toks.push(s.type === 'mark' ? tokenOfPoint(s) : tokenOfShape(s));
+      }
+      if (!toks.length)
+      {
+        toast(t('dsl.insertTok.none'));
+        return;
+      }
+      if (!codeMode) setCodeMode(true);
+      insertInto(codeEl, toks.join(', '));
+      codeEl.focus();
+      dslHlRefresh();
+      setMsg(t('dsl.insertTok.ok') + '：' + toks.join(', '), 'ok');
+    });
+  }
+  if (semiTipEl)
+  {
+    semiTipEl.addEventListener('pointerdown', e =>
+    {
+      e.preventDefault();
+      dslFixSemi();
+      codeEl.focus();
+    });
+  }
+  dslHlRefresh();
+
   codeEl.addEventListener('keydown', e =>
   {
     e.stopPropagation();
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitRun(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === '.')
+    {
+      e.preventDefault();
+      dslAcClose();
+      dslFixSemi();
+      return;
+    }
+    if (acOpen)
+    {
+      if (e.key === 'ArrowDown') { e.preventDefault(); acIdx = (acIdx + 1) % acItems.length; dslAcRender(); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); acIdx = (acIdx - 1 + acItems.length) % acItems.length; dslAcRender(); return; }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); dslAcAccept(acIdx); return; }
+      if (e.key === 'Escape') { e.preventDefault(); dslAcClose(); return; }
+    }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); dslAcClose(); commitRun(); }
     if (e.key === 'Escape') { e.preventDefault(); codeEl.blur(); }
   });
-  codeEl.addEventListener('input', () => { setMsg(''); });
+  codeEl.addEventListener('input', () => { dslErrorLine = 0; dslHlRefresh(); dslAcUpdate(); setMsg(''); });
+  codeEl.addEventListener('scroll', dslHlSyncScroll);
+  codeEl.addEventListener('click', dslAcUpdate);
+  codeEl.addEventListener('blur', () => setTimeout(dslAcClose, 120));
   codeEl.addEventListener('focus', () =>
   {
     pickField = codeEl;
-    setMsg('点选画布可把对象名插到光标处');
+    setMsg(t('dsl.code.hint'));
+    setTimeout(dslAcUpdate, 10);
   });
 
   $('v2Run').addEventListener('click', commitRun);
@@ -18859,45 +19649,44 @@ html.aur #props .pb.on{
     if (cl30DustCutSt) cl30DustCutSt.set(c, st);
     return st;
   }
+  const CL30_DUST_TILE = 320;
+  const cl30DustTiles = new Map();
   window.__cl30DrawDust = function (g, list, bounds) {
     if (!g || !list) return;
     const th = themeNow();
     if (!th || th.boardSkin !== 'chalk') return;
     if (typeof pre !== 'undefined' && pre && pre.chalkDust === false) return;
     const items = [];
-    let sig = '';
     for (const s of list) {
       if (!s || (s.type !== 'brush' && s.type !== 'curve')) continue;
       const cuts = s.geom && s.geom.cuts;
       if (!cuts || !cuts.length) continue;
       const sm = s.m;
-      sig += 'S' + (Math.round(sm[0] * 1000) / 1000) + ',' + (Math.round(sm[1] * 1000) / 1000) + ',' +
-             (Math.round(sm[2] * 1000) / 1000) + ',' + (Math.round(sm[3] * 1000) / 1000) + ',' +
-             (Math.round(sm[4] * 100) / 100) + ',' + (Math.round(sm[5] * 100) / 100) + '|';
+      const msig = (Math.round(sm[0] * 1000) / 1000) + ',' + (Math.round(sm[1] * 1000) / 1000) + ',' +
+                   (Math.round(sm[2] * 1000) / 1000) + ',' + (Math.round(sm[3] * 1000) / 1000) + ',' +
+                   (Math.round(sm[4] * 100) / 100) + ',' + (Math.round(sm[5] * 100) / 100);
       for (const c of cuts) {
         const fp = cl30DustFootprint(s, c);
         if (!fp) continue;
         const st = cl30DustCutStat(c);
-        sig += st.n + ',' + (Number(c.w) || 0).toFixed(2) + ',' + st.wn + ',' +
-               (Math.round(st.hx * 100) / 100) + ',' + (Math.round(st.hy * 100) / 100) + ',' +
-               (Math.round(st.wx * 100) / 100) + ',' + (Math.round(st.wy * 100) / 100) + ';';
-        items.push({ s: s, c: c, fp: fp, st: st });
+        const isig = msig + '#' + st.n + ',' + (Number(c.w) || 0).toFixed(2) + ',' + st.wn + ',' +
+                     (Math.round(st.hx * 100) / 100) + ',' + (Math.round(st.hy * 100) / 100) + ',' +
+                     (Math.round(st.wx * 100) / 100) + ',' + (Math.round(st.wy * 100) / 100);
+        items.push({ s: s, c: c, fp: fp, st: st, isig: isig, bbox: null });
       }
     }
-    if (!items.length) { cl30DustSig = ''; return; }
+    if (!items.length) { cl30DustTiles.clear(); return; }
 
     const cv = g.canvas, cw = cv.width, ch = cv.height;
     const tm = (typeof g.getTransform === 'function') ? g.getTransform() : { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
     const b = bounds || [0, 0, cw, ch];
-    /* 可见范围（设备像素） */
     const bxx0 = tm.a * b[0] + tm.c * b[1] + tm.e, bxx1 = tm.a * b[2] + tm.c * b[3] + tm.e;
     const byy0 = tm.b * b[0] + tm.d * b[1] + tm.f, byy1 = tm.b * b[2] + tm.d * b[3] + tm.f;
     const bx0 = Math.max(0, Math.min(bxx0, bxx1)), bx1 = Math.min(cw, Math.max(bxx0, bxx1));
     const by0 = Math.max(0, Math.min(byy0, byy1)), by1 = Math.min(ch, Math.max(byy0, byy1));
-    if (bx1 <= bx0 || by1 <= by0) { cl30DustSig = ''; return; }
+    if (bx1 <= bx0 || by1 <= by0) { cl30DustTiles.clear(); return; }
 
-    /* 粉笔灰在设备像素下的包围盒：只重绘这一块，不整屏重画 */
-    let ux0 = Infinity, uy0 = Infinity, ux1 = -Infinity, uy1 = -Infinity;
+    /* 预先算每条 cut 在设备像素下的包围盒，供分块命中与脏块判定 */
     const gsc = Math.max(1e-6, Math.max(Math.hypot(tm.a, tm.b), Math.hypot(tm.c, tm.d)));
     for (const it of items) {
       const st = it.st, sm = it.s.m;
@@ -18906,105 +19695,135 @@ html.aur #props .pb.on{
       const e2 = tm.a * sm[4] + tm.c * sm[5] + tm.e, f2 = tm.b * sm[4] + tm.d * sm[5] + tm.f;
       const lsc = Math.max(1e-6, Math.max(Math.hypot(a, bb), Math.hypot(c2, d2)));
       const padB = Math.max(0.35, Number(it.c.w) || 1) * 0.65 * lsc + 4;
+      const padT = it.fp.w * 0.85 * gsc + 4;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       if (st.lx1 >= st.lx0) {
-        const bx = [st.lx0, st.lx1], by = [st.ly0, st.ly1];
+        const px = [st.lx0, st.lx1], py = [st.ly0, st.ly1];
         for (let i = 0; i < 4; i++) {
-          const px = bx[i & 1], py = by[(i >> 1) & 1];
-          const x = a * px + c2 * py + e2, y = bb * px + d2 * py + f2;
-          if (x - padB < ux0) ux0 = x - padB;
-          if (x + padB > ux1) ux1 = x + padB;
-          if (y - padB < uy0) uy0 = y - padB;
-          if (y + padB > uy1) uy1 = y + padB;
+          const x = a * px[i & 1] + c2 * py[(i >> 1) & 1] + e2;
+          const y = bb * px[i & 1] + d2 * py[(i >> 1) & 1] + f2;
+          if (x - padB < x0) x0 = x - padB;
+          if (x + padB > x1) x1 = x + padB;
+          if (y - padB < y0) y0 = y - padB;
+          if (y + padB > y1) y1 = y + padB;
         }
       }
       if (st.wx1 >= st.wx0) {
-        const padT = it.fp.w * 0.85 * gsc + 4;
-        const bx = [st.wx0, st.wx1], by = [st.wy0, st.wy1];
+        const px = [st.wx0, st.wx1], py = [st.wy0, st.wy1];
         for (let i = 0; i < 4; i++) {
-          const px = bx[i & 1], py = by[(i >> 1) & 1];
-          const x = tm.a * px + tm.c * py + tm.e, y = tm.b * px + tm.d * py + tm.f;
-          if (x - padT < ux0) ux0 = x - padT;
-          if (x + padT > ux1) ux1 = x + padT;
-          if (y - padT < uy0) uy0 = y - padT;
-          if (y + padT > uy1) uy1 = y + padT;
+          const x = tm.a * px[i & 1] + tm.c * py[(i >> 1) & 1] + tm.e;
+          const y = tm.b * px[i & 1] + tm.d * py[(i >> 1) & 1] + tm.f;
+          if (x - padT < x0) x0 = x - padT;
+          if (x + padT > x1) x1 = x + padT;
+          if (y - padT < y0) y0 = y - padT;
+          if (y + padT > y1) y1 = y + padT;
         }
       }
+      it.bbox = [x0, y0, x1, y1];
     }
-    const rx = Math.max(0, Math.floor(Math.max(ux0, bx0)) - 2);
-    const ry = Math.max(0, Math.floor(Math.max(uy0, by0)) - 2);
-    const rx1 = Math.min(cw, Math.ceil(Math.min(ux1, bx1)) + 2);
-    const ry1 = Math.min(ch, Math.ceil(Math.min(uy1, by1)) + 2);
-    const rw = rx1 - rx, rh = ry1 - ry;
-    if (rw <= 0 || rh <= 0) { cl30DustSig = ''; return; }
 
-    sig += '|T' + tm.a.toFixed(4) + ',' + tm.b.toFixed(4) + ',' + tm.c.toFixed(4) + ',' + tm.d.toFixed(4) + ',' +
-           tm.e.toFixed(2) + ',' + tm.f.toFixed(2) + '|C' + cw + 'x' + ch +
-           '|R' + rx + ',' + ry + ',' + rw + ',' + rh +
-           '|B' + b[0].toFixed(2) + ',' + b[1].toFixed(2) + ',' + b[2].toFixed(2) + ',' + b[3].toFixed(2) +
-           '|H' + th.bg + '/' + th.dotc + '/' + (th.dots ? 1 : 0) + '/' + (window.__cl30Exporting ? 1 : 0);
-
-    if (sig !== cl30DustSig || !cl30DustCv) {
-      if (!cl30DustCv) { cl30DustCv = document.createElement('canvas'); cl30DustCtx = cl30DustCv.getContext('2d'); }
-      if (cl30DustCv.width !== rw || cl30DustCv.height !== rh) {
-        cl30DustCv.width = rw; cl30DustCv.height = rh;
-      }
-      const m = cl30DustCtx;
-      m.setTransform(1, 0, 0, 1, 0, 0);
-      m.globalCompositeOperation = 'source-over';
-      m.globalAlpha = 1;
-      m.clearRect(0, 0, rw, rh);
-      /* ① 底层：跟随图形的背景图案遮罩（只算缓存区域，图案与整块背景一致） */
-      try {
-        m.setTransform(tm.a, tm.b, tm.c, tm.d, tm.e - rx, tm.f - ry);
-        m.save();
-        m.beginPath(); m.rect(b[0], b[1], b[2] - b[0], b[3] - b[1]); m.clip();
-        m.fillStyle = '#fff'; m.strokeStyle = '#fff'; m.lineJoin = 'round'; m.lineCap = 'round'; m.setLineDash([]);
+    const gsig = '|T' + tm.a.toFixed(4) + ',' + tm.b.toFixed(4) + ',' + tm.c.toFixed(4) + ',' + tm.d.toFixed(4) + ',' +
+                 tm.e.toFixed(2) + ',' + tm.f.toFixed(2) + '|C' + cw + 'x' + ch +
+                 '|B' + b[0].toFixed(2) + ',' + b[1].toFixed(2) + ',' + b[2].toFixed(2) + ',' + b[3].toFixed(2) +
+                 '|H' + th.bg + '/' + th.dotc + '/' + (th.dots ? 1 : 0) + '/' + (window.__cl30Exporting ? 1 : 0);
+    const T = CL30_DUST_TILE;
+    const tx0 = Math.max(0, Math.floor(bx0 / T)), tx1 = Math.min(Math.ceil(cw / T) - 1, Math.floor((bx1 - 0.001) / T));
+    const ty0 = Math.max(0, Math.floor(by0 / T)), ty1 = Math.min(Math.ceil(ch / T) - 1, Math.floor((by1 - 0.001) / T));
+    const live = new Set();
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const px = tx * T, py = ty * T;
+        const rw = Math.min(T, cw - px), rh = Math.min(T, ch - py);
+        if (rw <= 0 || rh <= 0) continue;
+        const rx0 = px, ry0 = py, rx1 = px + rw, ry1 = py + rh;
+        if (rx1 <= bx0 || rx0 >= bx1 || ry1 <= by0 || ry0 >= by1) continue;
+        const tileItems = [];
+        let tsig = gsig + '|R' + px + ',' + py + ',' + rw + ',' + rh + '|';
         for (const it of items) {
-          const s = it.s, c = it.c, pts = c.pts, w = Math.max(0.35, Number(c.w) || 1);
-          if (!pts || !pts.length) continue;
-          m.save();
-          m.transform(s.m[0], s.m[1], s.m[2], s.m[3], s.m[4], s.m[5]);
-          if (pts.length === 1) {
-            m.beginPath(); m.arc(pts[0][0], pts[0][1], w * .62, 0, 6.2832); m.fill();
-          } else {
-            m.lineWidth = w; m.beginPath(); m.moveTo(pts[0][0], pts[0][1]);
-            for (let i = 1; i < pts.length; i++) m.lineTo(pts[i][0], pts[i][1]);
-            m.stroke();
-          }
-          m.restore();
+          const bb = it.bbox;
+          if (!bb || bb[2] < rx0 - 3 || bb[0] > rx1 + 3 || bb[3] < ry0 - 3 || bb[1] > ry1 + 3) continue;
+          tileItems.push(it);
+          tsig += it.isig + ';';
         }
-        m.restore();
-        m.globalCompositeOperation = 'source-in';
-        paintBg(m, b[0], b[1], b[2], b[3]);
+        if (!tileItems.length) continue;
+        const key = tx + ',' + ty;
+        live.add(key);
+        let ent = cl30DustTiles.get(key);
+        if (ent && ent.sig === tsig) {
+          g.save();
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.drawImage(ent.cv, 0, 0, rw, rh, px, py, rw, rh);
+          g.restore();
+          continue;
+        }
+        if (!ent) {
+          ent = { cv: document.createElement('canvas'), ctx: null, sig: '' };
+          ent.ctx = ent.cv.getContext('2d');
+          cl30DustTiles.set(key, ent);
+        }
+        if (ent.cv.width !== rw || ent.cv.height !== rh) { ent.cv.width = rw; ent.cv.height = rh; }
+        const m = ent.ctx;
+        m.setTransform(1, 0, 0, 1, 0, 0);
         m.globalCompositeOperation = 'source-over';
-      } catch (_) { m.globalCompositeOperation = 'source-over'; }
-      /* ② 顶层：淡淡的彩色粉笔灰，固定在擦除时的世界坐标（不跟随图形） */
-      try {
-        m.setTransform(tm.a, tm.b, tm.c, tm.d, tm.e - rx, tm.f - ry);
-        m.lineJoin = 'round'; m.lineCap = 'round'; m.setLineDash([]);
-        for (const it of items) {
-          const fp = it.fp, pts = fp.pts, w = fp.w;
-          if (!pts || !pts.length) continue;
-          const stroke = () => {
+        m.globalAlpha = 1;
+        m.clearRect(0, 0, rw, rh);
+        /* ① 底层：跟随图形的背景图案遮罩（只算当前分块） */
+        try {
+          m.setTransform(tm.a, tm.b, tm.c, tm.d, tm.e - px, tm.f - py);
+          m.save();
+          m.beginPath(); m.rect(b[0], b[1], b[2] - b[0], b[3] - b[1]); m.clip();
+          m.fillStyle = '#fff'; m.strokeStyle = '#fff'; m.lineJoin = 'round'; m.lineCap = 'round'; m.setLineDash([]);
+          for (const it of tileItems) {
+            const s = it.s, c = it.c, pts = c.pts, w = Math.max(0.35, Number(c.w) || 1);
+            if (!pts || !pts.length) continue;
+            m.save();
+            m.transform(s.m[0], s.m[1], s.m[2], s.m[3], s.m[4], s.m[5]);
             if (pts.length === 1) {
               m.beginPath(); m.arc(pts[0][0], pts[0][1], w * .62, 0, 6.2832); m.fill();
             } else {
-              m.beginPath(); m.moveTo(pts[0][0], pts[0][1]);
+              m.lineWidth = w; m.beginPath(); m.moveTo(pts[0][0], pts[0][1]);
               for (let i = 1; i < pts.length; i++) m.lineTo(pts[i][0], pts[i][1]);
               m.stroke();
             }
-          };
-          m.strokeStyle = 'rgba(238,238,224,.058)'; m.fillStyle = m.strokeStyle; m.lineWidth = w * 1.14; stroke();
-          m.strokeStyle = 'rgba(238,238,224,.028)'; m.fillStyle = m.strokeStyle; m.lineWidth = w * 1.62; stroke();
-          m.strokeStyle = 'rgba(255,252,240,.022)'; m.fillStyle = m.strokeStyle; m.lineWidth = Math.max(0.8, w * .52); stroke();
-        }
-      } catch (_) { }
-      cl30DustSig = sig;
+            m.restore();
+          }
+          m.restore();
+          m.globalCompositeOperation = 'source-in';
+          paintBg(m, b[0], b[1], b[2], b[3]);
+          m.globalCompositeOperation = 'source-over';
+        } catch (_) { m.globalCompositeOperation = 'source-over'; }
+        /* ② 顶层：固定在世界坐标的淡粉笔灰 */
+        try {
+          m.setTransform(tm.a, tm.b, tm.c, tm.d, tm.e - px, tm.f - py);
+          m.lineJoin = 'round'; m.lineCap = 'round'; m.setLineDash([]);
+          for (const it of tileItems) {
+            const fp = it.fp, pts = fp.pts, w = fp.w;
+            if (!pts || !pts.length) continue;
+            const stroke = () => {
+              if (pts.length === 1) {
+                m.beginPath(); m.arc(pts[0][0], pts[0][1], w * .62, 0, 6.2832); m.fill();
+              } else {
+                m.beginPath(); m.moveTo(pts[0][0], pts[0][1]);
+                for (let i = 1; i < pts.length; i++) m.lineTo(pts[i][0], pts[i][1]);
+                m.stroke();
+              }
+            };
+            m.strokeStyle = 'rgba(238,238,224,.058)'; m.fillStyle = m.strokeStyle; m.lineWidth = w * 1.14; stroke();
+            m.strokeStyle = 'rgba(238,238,224,.028)'; m.fillStyle = m.strokeStyle; m.lineWidth = w * 1.62; stroke();
+            m.strokeStyle = 'rgba(255,252,240,.022)'; m.fillStyle = m.strokeStyle; m.lineWidth = Math.max(0.8, w * .52); stroke();
+          }
+        } catch (_) { }
+        ent.sig = tsig;
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.drawImage(ent.cv, 0, 0, rw, rh, px, py, rw, rh);
+        g.restore();
+      }
     }
-    g.save();
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(cl30DustCv, 0, 0, rw, rh, rx, ry, rw, rh);
-    g.restore();
+    /* 清理不再有粉笔灰的缓存块，避免内存堆积 */
+    if (cl30DustTiles.size > live.size) {
+      for (const key of Array.from(cl30DustTiles.keys())) if (!live.has(key)) cl30DustTiles.delete(key);
+    }
   };
 
   /* =========================================================
@@ -19928,6 +20747,10 @@ html[data-theme="whiteboard"] .sp-play{background:#2f6bff !important;color:#fff 
 html.aur .cl-csel-btn,html.aur .cl-csel-menu{background:var(--aglass-field) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px var(--aglass-line-soft) !important}
 html.aur .cl-csel-menu{background:var(--panel-bg) !important}
 
+/* DSL 编辑器：高亮层负责着色，原生 textarea 保持透明文字 + 可见光标（覆盖极光等皮肤） */
+#v2Code{background:transparent !important;color:transparent !important;-webkit-text-fill-color:transparent !important;caret-color:var(--ink) !important}
+#v2Code::placeholder{color:var(--muted) !important;-webkit-text-fill-color:var(--muted) !important}
+html.aur .v2-hl,html.aur .v2-hlnums{color:var(--ink)}
 </style>
 </body>
 </html>
