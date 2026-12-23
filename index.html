@@ -246,11 +246,20 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 .fab.primary{background:var(--ink);color:var(--bg);box-shadow:0 6px 20px rgba(0,0,0,.24)}
 @media (max-width:560px){ .fab{width:44px;height:44px} }
 
-/* 画布库 */
+/* 画布册：整页滚动（同首页）；留出边距，避免卡片阴影 / 选中描边被裁切 */
 #gallery{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;flex-direction:column;
-  padding:calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))}
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  scrollbar-width:thin;scrollbar-color:rgba(20,28,54,.18) transparent}
+#gallery::-webkit-scrollbar{width:6px;height:6px}
+#gallery::-webkit-scrollbar-track{background:transparent}
+#gallery::-webkit-scrollbar-thumb{background:rgba(20,28,54,.16);border-radius:99px}
+#gallery::-webkit-scrollbar-thumb:hover{background:rgba(20,28,54,.28)}
+html[data-ui-dark="1"] #gallery{scrollbar-color:rgba(255,255,255,.18) transparent}
+html[data-ui-dark="1"] #gallery::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16)}
+html[data-ui-dark="1"] #gallery::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.28)}
 #gallery.show{display:flex}
-#gallery header{display:flex;align-items:center;gap:9px;margin:0 0 12px}
+#gallery header{display:flex;align-items:center;gap:9px;margin:0 0 10px;flex:0 0 auto}
 #gallery h3{margin:0;font-size:16px;font-weight:600;letter-spacing:.01em}
 #gallery .gcount{font-size:12px;color:var(--muted)}
 #gallery .gnew{margin-left:auto;height:32px;padding:0 13px;border:0;border-radius:16px;background:var(--ink);color:var(--bg);
@@ -259,12 +268,63 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 #gallery .gclose{width:34px;height:34px;border-radius:50%;border:0;background:var(--press);color:var(--ink);
   display:grid;place-items:center;cursor:pointer;margin-left:2px}
 #gallery .gclose svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
-#ggrid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
-  display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:12px;align-content:start;padding-bottom:8px}
-.gcard{position:relative;border-radius:12px;overflow:hidden;background:var(--press);
-  box-shadow:0 0 0 1px var(--line);cursor:pointer;transition:box-shadow .12s,transform .12s}
+/* 画布卡自然高度铺开，整页滚动；padding 给阴影 / 蓝框留出空间 */
+#ggrid{flex:0 0 auto;overflow:visible;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));grid-auto-rows:max-content;gap:12px;align-content:start;
+  padding:4px 4px 12px 4px}
+/* 画布卡片：和画布库首页一致的高级纸面渐变 + 极淡蓝紫晕 + 分层投影 */
+.gcard{
+  position:relative;border-radius:12px;overflow:hidden;cursor:pointer;transition:box-shadow .12s,transform .12s;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(47, 107, 255, .07), transparent 58%),
+    radial-gradient(110% 90% at 100% 100%, rgba(162, 89, 230, .055), transparent 60%),
+    linear-gradient(168deg, #fcfdff 0%, #f5f7fb 52%, #eef1f7 100%);
+  box-shadow:
+    0 0 0 1px rgba(20, 28, 54, .075),
+    0 1px 2px rgba(20, 30, 60, .04),
+    0 12px 26px -20px rgba(28, 44, 98, .34),
+    inset 0 1px 0 rgba(255, 255, 255, .85);
+}
+.gcard:hover{
+  box-shadow:
+    0 0 0 1px rgba(47, 107, 255, .18),
+    0 2px 4px rgba(20, 30, 60, .05),
+    0 16px 30px -20px rgba(28, 44, 98, .42),
+    inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+.gcard img{background:linear-gradient(180deg, #ffffff, #f7f8fc)}
+html[data-ui-dark="1"] .gcard{
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(127, 163, 255, .09), transparent 58%),
+    radial-gradient(110% 90% at 100% 100%, rgba(180, 130, 255, .06), transparent 60%),
+    linear-gradient(168deg, #2e2f36 0%, var(--press) 52%, #202127 100%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .07),
+    0 1px 2px rgba(0, 0, 0, .35),
+    0 12px 26px -18px rgba(0, 0, 0, .65),
+    inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+html[data-ui-dark="1"] .gcard:hover{
+  box-shadow:
+    0 0 0 1px rgba(127, 163, 255, .22),
+    0 2px 4px rgba(0, 0, 0, .4),
+    0 16px 30px -18px rgba(0, 0, 0, .7),
+    inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+html[data-ui-dark="1"] .gcard img{background:linear-gradient(180deg, #1d1e23, #23242a)}
+html[data-theme="board"] .gcard{
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, .075), transparent 58%),
+    radial-gradient(110% 90% at 100% 100%, rgba(255, 255, 255, .04), transparent 60%),
+    linear-gradient(168deg, #437567 0%, var(--press) 55%, #335f50 100%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .09),
+    0 12px 26px -18px rgba(0, 0, 0, .55),
+    inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+html[data-theme="board"] .gcard img{background:linear-gradient(180deg, #356355, #2b5448)}
 .gcard:active{transform:scale(.985)}
-.gcard img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--bg)}
+.gcard img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain}
 .gcard .gname{position:absolute;left:0;right:0;bottom:0;padding:16px 9px 6px;font-size:11.5px;color:#fff;
   background:linear-gradient(transparent,rgba(0,0,0,.62));display:flex;justify-content:space-between;align-items:flex-end;
   letter-spacing:.02em;pointer-events:none}
@@ -278,8 +338,18 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 .gcard.on .gdel{display:block}
 .gcard:hover .gdel{display:block}
 @media (hover:none){ .gcard .gdel{display:block} }
-@media (max-width:560px){ #ggrid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px} }
 @media (min-width:820px){ #hgrid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))} }
+/* 窄屏画布册：每行只显示一页（缩略图在左、名称数量在右，同首页画布库列表） */
+@media (max-width:720px), (pointer:coarse) and (max-height:500px){
+  #ggrid{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:10px}
+  .gcard{display:flex;align-items:stretch;min-width:0;min-height:96px;border-radius:14px}
+  .gcard img{flex:0 0 128px;width:128px;height:auto;min-height:96px;aspect-ratio:auto;align-self:stretch;object-fit:contain;border-right:1px solid var(--line)}
+  .gcard .gname{position:static;flex:1 1 auto;min-width:0;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;
+    padding:10px 48px 10px 14px;background:none;color:var(--ink);font-size:14px;line-height:1.35;letter-spacing:0}
+  .gcard .gname span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gcard .gname em{opacity:1;color:var(--muted);font-size:11.5px}
+  .gcard .gdel{top:50%;right:10px;width:30px;height:30px;font-size:17px;transform:translateY(-50%)}
+}
 
 /* 首页：画布库列表 */
 #home{position:fixed;inset:0;z-index:90;background:var(--bg);display:none;flex-direction:column;
