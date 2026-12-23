@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chalkline-v2.4.2';
+const CACHE_NAME = 'chalkline-v2.4.4';
 const ASSETS = [
   './',
   './index.html',
