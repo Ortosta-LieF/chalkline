@@ -3,7 +3,7 @@
 # ChalkLine Sketch · The Rhythm of Geometry 🎵
 # ChalkLine Sketch · 几何的律动 🎵
 
-[![Version](https://img.shields.io/badge/Version-2.0-blueviolet?style=flat-square)](https://github.com/Ortosta-LieF/chalkline/releases)
+[![Version](https://img.shields.io/badge/Version-2.4.4-blueviolet?style=flat-square)](https://github.com/Ortosta-LieF/chalkline/releases)
 [![PWA](https://img.shields.io/badge/PWA-Ready-success?style=flat-square)](#)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-ff69b4?style=flat-square)](#)
 [![AI Assisted](https://img.shields.io/badge/AI_Assisted-Yes-blueviolet?style=flat-square)](#)
