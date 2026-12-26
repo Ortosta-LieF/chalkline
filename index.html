@@ -6663,6 +6663,8 @@ function enterPage(i){
   if(!pg) return;
   if(pg.bounded && (!pg.pw||!pg.ph)){ pg.pw=Math.round(W||390); pg.ph=Math.round(H||760); }
   shapes=pg.shapes||(pg.shapes=[]);
+  /* 4.0.1：进入页面前补齐本页图形所需的模块（兼容修复前已导入、处于报错状态的存量画布） */
+  try{ if(typeof window.__cl40EnsureModulesForShapes==='function') window.__cl40EnsureModulesForShapes(shapes); }catch(_){}
   sel.clear(); clip=[]; current=null; mode=null; act=null; pid=null; marquee=null;
   if(pg.view) view={x:pg.view.x||0, y:pg.view.y||0, k:clampK(pg.view.k||1)};
   else if(pg.bounded) fitPage(pg);
@@ -7009,6 +7011,14 @@ function parseLibFileText(text){
       created:l.created||Date.now(), updated:l.updated||Date.now()});
   });
   if(!out.length) throw new Error('文件里没有可用的画布');
+  /* 4.0.1：导入时自动带上画布用到的函数 / 绘图等模块，避免打开后报 module not imported */
+  try{
+    if(typeof window.__cl40EnsureModulesForShapes==='function'){
+      const allShapes=[];
+      out.forEach(l=>(l.pages||[]).forEach(p=>{ (p.shapes||[]).forEach(s=>allShapes.push(s)); }));
+      window.__cl40EnsureModulesForShapes(allShapes);
+    }
+  }catch(_){}
   return out;
 }
 
@@ -22376,6 +22386,69 @@ html.aur #props .pb.on{
   };
   window.__cl40FnAllowed = cl40FnAllowed;
   window.__cl40ModulesInEditor = cl40ImportedInEditor;
+
+  /* 4.0.1：根据画布内已有的函数曲线 / 表达式 / 计算节点推断所需模块并自动补齐。
+     只补 CL40_IMPORTED 并持久化，不改动页面的坐标系开关、隐藏标记或几何/函数模式，
+     这样导入 .chalk（或打开此前已导入但缺模块的画布）时函数曲线与其上的动点能直接恢复编译。 */
+  function cl40ScanExprModules(src, found)
+  {
+    const txt = String(src == null ? '' : src).trim();
+    if (!txt) return;
+    let candidates = [txt];
+    try { cl40ParseExpr(txt); }
+    catch (_)
+    {
+      /* 形如 lhs = rhs 的方程两侧分别解析（避开 ==、<=、>=、!=） */
+      const m = txt.match(/^([^=<>!]+)=([^=]+)$/);
+      candidates = m ? [m[1], m[2]] : [];
+    }
+    for (const part of candidates)
+    {
+      let ast = null;
+      try { ast = cl40ParseExpr(String(part || '').trim()); } catch (_) { continue; }
+      (function walk(n)
+      {
+        if (!n || typeof n !== 'object') return;
+        if (n.t === 'call')
+        {
+          const mods = cl40FnModules(n.name);
+          if (mods && mods.length && !mods.some(m => CL40_IMPORTED.has(m) || found.has(m))) found.add(mods[0]);
+          (n.args || []).forEach(walk);
+        }
+        else if (n.t === 'bin') { walk(n.a); walk(n.b); }
+        else if (n.t === 'un' || n.t === 'paren') walk(n.a);
+        else if (n.t === 'list') (n.items || []).forEach(walk);
+      })(ast);
+    }
+  }
+  window.__cl40EnsureModulesForShapes = function (list)
+  {
+    try
+    {
+      const found = new Set();
+      for (const s of (Array.isArray(list) ? list : []))
+      {
+        if (!s || typeof s !== 'object') continue;
+        const g = s.geom || {}, c = s.ctor || {};
+        if (s.type === 'func' || c.k === 'funcexpr') { found.add('functions'); found.add('plot'); }
+        if (c.k === 'calcnode' || c.k === 'solve') found.add('functions');
+        cl40ScanExprModules(g.expr, found);
+        cl40ScanExprModules(g.lhs, found);
+        cl40ScanExprModules(g.rhs, found);
+        cl40ScanExprModules(g.xExpr, found);
+        cl40ScanExprModules(g.yExpr, found);
+        cl40ScanExprModules(g.rExpr, found);
+        cl40ScanExprModules(g.eq, found);
+        cl40ScanExprModules(c.expr, found);
+        cl40ScanExprModules(c.eq, found);
+      }
+      const added = [];
+      found.forEach(m => { if (CL40_MODULES[m] && !CL40_IMPORTED.has(m)) { CL40_IMPORTED.add(m); added.push(m); } });
+      if (added.length) { try { cl40SaveImported(); } catch (_) { } }
+      return added;
+    }
+    catch (_) { return []; }
+  };
 
   function cl40RequireModule(mods, token)
   {
